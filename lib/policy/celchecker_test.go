@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"github.com/TecharoHQ/anubis/lib/policy/checker"
 	"net/http"
 	"testing"
 
@@ -35,7 +36,12 @@ func TestCELChecker_MapIterationWrappers(t *testing.T) {
 	}
 	req.Header.Set("Accept", "application/json")
 
-	got, err := checker.Check(req)
+	meta, err := checker.MetadataFromRequest(req)
+	if err != nil {
+		t.Fatalf("creating metadata from request failed: %v", err)
+	}
+
+	got, err := checker.Check(meta)
 	if err != nil {
 		t.Fatalf("checking expression failed: %v", err)
 	}

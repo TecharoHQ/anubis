@@ -6,8 +6,8 @@ import (
 )
 
 func TestIntegrationServerLoadsDefaultPolicy(t *testing.T) {
-	server := spawnAnubisWithPolicy(t, "", "", "")
-	request, err := http.NewRequest(http.MethodGet, server+"/", nil)
+	serverInfo := spawnAnubisWithPolicy(t, anubisTestOptions{})
+	request, err := http.NewRequest(http.MethodGet, serverInfo.URL+"/", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

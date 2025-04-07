@@ -10,6 +10,7 @@ import (
 	"github.com/TecharoHQ/anubis/internal"
 	"github.com/TecharoHQ/anubis/internal/dns"
 	"github.com/TecharoHQ/anubis/lib/config"
+	"github.com/TecharoHQ/anubis/lib/policy/checker"
 	"github.com/TecharoHQ/anubis/lib/policy/expressions"
 )
 
@@ -41,7 +42,7 @@ func (cc *CELChecker) Hash() string {
 	return internal.FastHash(cc.src)
 }
 
-func (cc *CELChecker) Check(r *http.Request) (bool, error) {
+func (cc *CELChecker) Check(r *checker.RequestMetadata) (bool, error) {
 	result, _, err := cc.program.ContextEval(r.Context(), &CELRequest{r, cc.subRequestMode})
 
 	if err != nil {
@@ -56,7 +57,7 @@ func (cc *CELChecker) Check(r *http.Request) (bool, error) {
 }
 
 type CELRequest struct {
-	*http.Request
+	*checker.RequestMetadata
 	subRequestMode bool
 }
 
@@ -65,15 +66,19 @@ func (cr *CELRequest) Parent() cel.Activation { return nil }
 func (cr *CELRequest) ResolveName(name string) (any, bool) {
 	switch name {
 	case "remoteAddress":
-		return cr.Header.Get("X-Real-IP"), true
+		return cr.RemoteAddr.String(), true
 	case "contentLength":
-		return cr.ContentLength, true
+		length, err := strconv.ParseInt(cr.Header.Get("Content-Length"), 10, 64)
+		if err != nil {
+			return -1, true
+		}
+		return length, true
 	case "host":
-		return cr.Host, true
+		return cr.Header.Get("Host"), true
 	case "method":
 		return cr.Method, true
 	case "userAgent":
-		return cr.UserAgent(), true
+		return cr.Header.Get("User-Agent"), true
 	case "path":
 		if cr.subRequestMode {
 			original := cr.Header.Get("X-Original-Uri")
@@ -88,9 +93,9 @@ func (cr *CELRequest) ResolveName(name string) (any, bool) {
 				return pathForPolicy(u.Path), true
 			}
 		}
-		return pathForPolicy(cr.URL.Path), true
+		return pathForPolicy(cr.Path), true
 	case "query":
-		return expressions.URLValues{Values: cr.URL.Query()}, true
+		return expressions.URLValues{Values: cr.Query}, true
 	case "headers":
 		return expressions.HTTPHeaders{Header: cr.Header}, true
 	case "load_1m":
