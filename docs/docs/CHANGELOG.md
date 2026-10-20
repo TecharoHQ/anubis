@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- This changes the project to: -->
 
+### Crawlers
+
+- Allow [ibou.com](https://ibou.com), a new French Search Engine, by default via its crawling network. See https://ibou.com/manifesto-en.html
+
 ## v1.29.0-pre1: Y'mhitra Rhul
 
 This is a fairly minor release. The biggest improvements are in the WebAssembly department under the "Performance" header.
