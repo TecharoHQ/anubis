@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 <!-- This changes the project to: -->
+- Add Pawb Social LLC to the README and documentation Gold Tier sponsors and add a repository skill for sponsor logo submissions.
 - Add Slovak (sk) localization.
 
 - Add a third WASM compilation tier: `mvp` that contains WebAssembly MVP only semantics. These modules sacrifice all possible performance gains for compatibility.

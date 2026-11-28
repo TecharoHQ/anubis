@@ -114,6 +114,7 @@ cssload
 CSSURL
 Ctarget
 CUDA
+cwebp
 dacl
 daemonizing
 databento
@@ -427,6 +428,7 @@ parseable
 passthrough
 Passthru
 Patreon
+Pawb
 perplexitybot
 pgrep
 phrik
