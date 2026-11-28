@@ -89,6 +89,10 @@ Anubis is brought to you by sponsors and donors like:
   <img src="./docs/static/img/sponsors/wenet-logo.webp" alt="Wenet" height="64">
 </a>
 
+<a href="https://pawb.social">
+  <img src="./docs/static/img/sponsors/pawb-social-logo.webp" alt="Pawb Social LLC" height="64">
+</a>
+
 ## Overview
 
 Anubis is a Web AI Firewall Utility that [weighs the soul of your connection](https://en.wikipedia.org/wiki/Weighing_of_souls) using one or more challenges in order to protect upstream resources from scraper bots.
