@@ -24,6 +24,7 @@ A local AWS profile named `tigris` can provide access without a public URL:
 
 ```sh
 aws --profile tigris s3api get-object \
+  --endpoint-url https://t3.storage.dev \
   --bucket <bucket-from-issue> \
   --key <key-from-issue> \
   /tmp/submitted-sponsor-logo.png
@@ -42,10 +43,11 @@ If the artwork needs changes, ask for a replacement or approval for the specific
 Convert raster submissions to WebP with lossless encoding:
 
 ```sh
-cwebp -lossless /tmp/submitted-sponsor-logo.png \
+cwebp -lossless -exact /tmp/submitted-sponsor-logo.png \
   -o docs/static/img/sponsors/<company-slug>-logo.webp
 ```
 
+The `-exact` flag preserves RGB values beneath fully transparent pixels.
 Preserve the submitted artwork, dimensions, and transparency.
 Use a descriptive filename in `docs/static/img/sponsors/`.
 Add a linked image to the confirmed README tier.
