@@ -1,0 +1,16 @@
+[package]
+name = "anubis-sha256-bench"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dev-dependencies]
+criterion = { version = "0.8.2", default-features = false }
+sha2 = "0.11"
+wasmtime = { version = "51", default-features = false, features = ["cranelift", "runtime", "std"] }
+
+[[bench]]
+name = "dispatch"
+harness = false
