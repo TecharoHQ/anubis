@@ -48,6 +48,7 @@ bingbot
 Bitcoin
 bitness
 bitrate
+bitselect
 blocklist
 blocklists
 Bluesky
@@ -105,6 +106,7 @@ containerregistry
 cooldown
 coreutils
 Cotoyogi
+cranelift
 Cromite
 cromulent
 crt
@@ -314,6 +316,7 @@ Keyfunc
 keypair
 keypairreloader
 KHTML
+kilohashes
 kinda
 Kitesurf
 kpr
@@ -351,6 +354,7 @@ mcr
 memes
 metarefresh
 metrix
+mhash
 mimi
 Minfilia
 minica
