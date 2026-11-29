@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "npm run assets && SKIP_INTEGRATION=1 go test ./...",
-    "test:wasm-frontend": "node --test web/js/algorithms/hashx-browser.test.mjs web/js/algorithms/hashx.test.mjs web/js/algorithms/wasm.test.mjs",
+    "bench:hashx": "node wasm/benchmarks/hashx/bench.mjs",
+    "test:wasm-frontend": "node --test wasm/benchmarks/hashx/bench.test.mjs web/js/algorithms/hashx-browser.test.mjs web/js/algorithms/hashx.test.mjs web/js/algorithms/wasm.test.mjs",
     "test:spelling": "git diff --name-only HEAD | npx cspell --file-list stdin",
     "test:spelling:all:": "cspell .",
     "test:spelling:sort": "node .vscode/scripts/sort-project-words.mjs",
