@@ -65,7 +65,7 @@ const supportedTiers = async (): Promise<string[]> => {
     : ["baseline", "mvp"];
 };
 
-const compileAlgorithm = async (
+export const compileAlgorithm = async (
   { basePrefix, version, algorithm }: ProcessOptions,
   signal: AbortSignal | null,
 ): Promise<WebAssembly.Module> => {
