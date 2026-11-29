@@ -144,8 +144,8 @@ async function solve(config = {}) {
             version: "regression",
             algorithm: config.algorithm ?? "sha256",
           },
-          "00".repeat(32),
-          1,
+          config.data ?? "00".repeat(32),
+          config.difficulty ?? 1,
           controller.signal,
           undefined,
           1,
@@ -246,22 +246,36 @@ test("basic WASM failure keeps the wasm2js path", async () => {
   assert.deepEqual(requests, []);
 });
 
-test("generated MVP SHA256 solves through the actual WASM worker", async () => {
-  const { result } = await solve({
-    features: { bulkMemory: false },
-    realWorker: true,
-  });
-  assert.deepEqual(requests, ["mvp"]);
-  assert.ok(result, "challenge must finish");
-  const nonce = Buffer.alloc(4);
-  nonce.writeUInt32BE(result.nonce);
-  const expected = createHash("sha256")
-    .update(Buffer.alloc(32))
-    .update(nonce)
-    .digest("hex");
-  assert.equal(result.hash, expected);
-  assert.ok(parseInt(result.hash.slice(0, 2), 16) < 128);
-});
+for (const [tier, probes] of [
+  ["simd128", {}],
+  ["baseline", { simd: false }],
+  ["baseline", { simd: "reject" }],
+  ["mvp", { bulkMemory: false }],
+]) {
+  for (const last of [127, 128]) {
+    test(`generated ${tier} SHA256 solves 64-byte challenge (last=${last}, probes=${JSON.stringify(probes)})`, async () => {
+      const data = Buffer.alloc(64, 42);
+      data[63] = last;
+      const { result } = await solve({
+        features: probes,
+        data: data.toString("hex"),
+        difficulty: 8,
+        realWorker: true,
+      });
+      assert.deepEqual(requests, [tier]);
+      assert.ok(result, "challenge must finish");
+      const nonce = Buffer.alloc(4);
+      if (last >= 128) nonce.writeUInt32LE(result.nonce);
+      else nonce.writeUInt32BE(result.nonce);
+      const expected = createHash("sha256")
+        .update(data)
+        .update(nonce)
+        .digest("hex");
+      assert.equal(result.hash, expected);
+      assert.equal(result.hash.slice(0, 2), "00");
+    });
+  }
+}
 
 for (const algorithm of ["hashx", "argon2id"]) {
   test(`generated MVP ${algorithm} proof passes baseline validation`, async () => {

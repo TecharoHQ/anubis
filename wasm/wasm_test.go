@@ -90,6 +90,9 @@ func bench(b *testing.B, kind, fname string, difficulties []uint32) {
 	h := sha256.New()
 	fmt.Fprint(h, "This is an example value that exists only to test the system.") //nolint:errcheck
 	data := h.Sum(nil)
+	if fname == "sha256.wasm" {
+		data = append(data, data...)
+	}
 
 	_, _, mod, err := runner.run(ctx, data, 0, 0, 1)
 	if err != nil {
