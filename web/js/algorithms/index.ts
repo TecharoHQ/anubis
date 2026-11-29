@@ -7,6 +7,6 @@ export default {
   slow: fast, // XXX(Xe): slow is deprecated, but keep this around in case anything goes bad
   // These names must match the ones lib/challenge/wasm registers server side.
   argon2id: wasm,
-  hashx: hashx,
+  hashx,
   sha256: wasm,
 } as Record<string, any>;

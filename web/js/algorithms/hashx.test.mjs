@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
-import { buildModule } from "../lib/hashx-jit.mjs";
+import { buildModule, deriveProgram } from "../lib/hashx-jit.mjs";
 
 const interpreter = await readFile(
   new URL("../../static/wasm/simd128/hashx.wasm", import.meta.url),
@@ -120,5 +120,51 @@ for (const challenge of challenges) {
         "the progress callback should have been called after a window",
       );
     }
+  });
+}
+
+test("rejected HashX seeds use the same retry program as the interpreter", async () => {
+  // Known ProgramConstraints failures from hashx's upstream bad_seeds test.
+  for (const hex of ["f9050000", "5d930200"]) {
+    const challenge = Buffer.from(hex, "hex");
+    const derived = deriveProgram(challenge);
+    assert.equal(derived.counter, 1);
+    assert.deepEqual(
+      Buffer.from(derived.seed),
+      Buffer.concat([challenge, Buffer.alloc(4)]),
+    );
+    const reference = await instance(interpreter);
+    const jit = await instance(buildModule(challenge));
+    setChallenge(reference, challenge);
+    setChallenge(jit, challenge);
+    assert.equal(jit.anubis_work(8, 0, 1), reference.anubis_work(8, 0, 1));
+    assert.deepEqual(digest(jit), digest(reference));
+  }
+});
+
+for (const [start, stride] of [
+  [1, 4],
+  [0xfffffff0, 3],
+  [0, 7],
+]) {
+  test(`matches nonce lanes and progress from ${start} with stride ${stride}`, async () => {
+    const expectedUpdates = [];
+    const gotUpdates = [];
+    const challenge = challenges[0];
+    const reference = await instance(interpreter, (nonce) =>
+      expectedUpdates.push(nonce >>> 0),
+    );
+    const jit = await instance(buildModule(challenge), (nonce) =>
+      gotUpdates.push(nonce >>> 0),
+    );
+    setChallenge(reference, challenge);
+    setChallenge(jit, challenge);
+    const expectedNonce = reference.anubis_work(12, start, stride) >>> 0;
+    assert.equal(jit.anubis_work(12, start, stride) >>> 0, expectedNonce);
+    assert.deepEqual(digest(jit), digest(reference));
+    assert.ok(expectedUpdates.length > 0);
+    assert.deepEqual(gotUpdates, expectedUpdates);
+    if (start === 0xfffffff0)
+      assert.ok(expectedNonce < start, "nonce wraps around u32");
   });
 }

@@ -6,13 +6,42 @@ import {
   runWorkers,
 } from "@lib/worker";
 import { hexToUint8Array } from "@lib/wasm";
+import { isAbortError } from "@lib/backoff";
 import isWASMSupported from "@lib/wasm-supported";
 import wasm from "./wasm";
 
-// Deriving the program costs ~36 ms once. Below this the interpreter finishes
-// sooner than the emitter can start, so keep it on the interpreter; above it
-// the specialized module wins (about 3x at 15, 7x at 20).
+// At low difficulty, preparing a specialized module can cost more than solving.
 const HASHX_JIT_MIN_DIFFICULTY = 15;
+
+// Dynamic imports cannot cancel their download. Reject the solve promptly and
+// skip emission if the import completes after cancellation.
+function prepareModule(
+  options: ProcessOptions,
+  data: string,
+  signal: AbortSignal | null,
+): Promise<WebAssembly.Module> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    import(
+      `${options.basePrefix}/.within.website/x/cmd/anubis/static/js/lib/hashx-jit.mjs?cacheBuster=${options.version}`
+    )
+      .then((jit) => {
+        if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+        return WebAssembly.compile(jit.buildModule(hexToUint8Array(data)));
+      })
+      .then(resolve, reject)
+      .finally(() => signal?.removeEventListener("abort", onAbort));
+  });
+}
 
 /**
  * HashX has a fixed 512-instruction program for the whole challenge, so the
@@ -21,7 +50,7 @@ const HASHX_JIT_MIN_DIFFICULTY = 15;
  * emitted module has the same anubis_work/data_ptr/result_hash_* ABI as the
  * interpreter, so the existing worker runs it unchanged.
  *
- * If derivation or compilation fails for any reason, fall back to the
+ * If loading, derivation, or compilation fails, fall back to the
  * interpreter that the server also uses.
  */
 export default async function process(
@@ -40,27 +69,25 @@ export default async function process(
     typeof BigInt === "function" &&
     difficulty >= HASHX_JIT_MIN_DIFFICULTY
   ) {
+    let module: WebAssembly.Module;
     try {
-      const jit = (await import(
-        `${options.basePrefix}/.within.website/x/cmd/anubis/static/js/lib/hashx-jit.mjs?cacheBuster=${options.version}`
-      )) as { buildModule: (challenge: Uint8Array) => Uint8Array };
-      const module = await WebAssembly.compile(
-        jit.buildModule(hexToUint8Array(data)),
-      );
-
-      return await runWorkers({
-        webWorkerURL: `${options.basePrefix}/.within.website/x/cmd/anubis/static/js/worker/wasm.mjs?cacheBuster=${options.version}`,
-        message: { data, difficulty, algorithm: options.algorithm, module },
-        threads,
-        signal,
-        progressCallback,
-      });
+      module = await prepareModule(options, data, signal);
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) throw err;
       console.warn(
-        "anubis: HashX JIT failed, falling back to the interpreter",
+        "anubis: HashX JIT preparation failed, using the interpreter",
         err,
       );
+      return wasm(options, data, difficulty, signal, progressCallback, threads);
     }
+
+    return runWorkers({
+      webWorkerURL: `${options.basePrefix}/.within.website/x/cmd/anubis/static/js/worker/wasm.mjs?cacheBuster=${options.version}`,
+      message: { data, difficulty, algorithm: options.algorithm, module },
+      threads,
+      signal,
+      progressCallback,
+    });
   }
 
   return wasm(options, data, difficulty, signal, progressCallback, threads);

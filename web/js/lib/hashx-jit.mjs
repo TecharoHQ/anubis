@@ -1,33 +1,21 @@
 // SPDX-License-Identifier: MIT
-// cspell:ignore NINSTR SMULH Smulhi UMULH Umulhi addc buflen fanout finalisation finalise functype inlen ninstr popcnt rotr siphash sipround sleb smulh umulh xorc
+// cspell:ignore SMULH Smulhi UMULH Umulhi addc buflen fanout finalisation finalise functype inlen popcnt rotr siphash sipround sleb smulh umulh xorc
 //
 // hashx_jit.mjs - compile a HashX challenge into a specialized wasm module, in JS.
 //
 // Ported from anubis-solver's wasm/hashx_jit.mjs, which derives the same
 // program as the HashX reference and emits the wasm binary directly. This copy
 // adds the anubis.anubis_update_nonce import so the challenge page's progress
-// bar keeps moving, and is otherwise the same emitter.
+// bar keeps moving, and omits the source demo's extra interfaces.
 //
 // A HashX program is fixed for a whole challenge: 512 instructions derived from
 // the challenge bytes by a deterministic PRF. The interpreter in hashx_pow.wasm
 // pays a dispatch per instruction for every nonce; a module that has the program
-// baked in does not. tools/gen_hashx_wat.py proves the speedup, but its output is
-// assembled by wat2wasm, which a browser does not have. So this file emits the
-// wasm binary directly: same derivation as src/hashx/hashx.c (BLAKE2b-512 below
-// is SipState::pair_from_seed, the program generator is hashx_program_generate),
-// same straight-line body as the Python generator, no toolchain.
+// baked in does not. This file derives the program and emits the wasm binary
+// directly, without an assembler or a runtime toolchain.
 //
-// The emitted module carries two interfaces on purpose:
-//
-//   hash(nonce) -> leading zero bits, digest at memory 0     (the demo's bench)
-//   digest(nonce) -> same function, aliased for reading
-//   solve(base, difficulty, count) -> hit or -1
-//   ninstr() -> the program size
-//   data_ptr / set_data_length / anubis_work(diff,nonce,step) / result_hash_* /
-//   memory                                                   (Anubis's ABI)
-//
-// so the same bytes drop into the demo and into a challenge page. There are no
-// imports, matching hashx_pow.wasm: the program is already in the code.
+// The emitted module implements Anubis's worker ABI and imports
+// anubis.anubis_update_nonce for progress reporting.
 //
 // Numbers are BigInt only where a 64-bit value crosses the JS boundary (keys,
 // BLAKE2b, SipHash, wasm i64 constants). The generator itself is 32-bit.
@@ -193,7 +181,7 @@ function blake2b512(seed) {
 
 /** The two SipHash states HashX builds from a seed, exactly as hashx_build() does.
  *  keys[0] seeds the program generator; keys[1] is the register key hashes use. */
-export function keyPairFromSeed(seed) {
+function keyPairFromSeed(seed) {
   const out = blake2b512(seed);
   const programKey = [];
   const registerKey = [];
@@ -659,7 +647,7 @@ function scheduleInstr(tpl, ctx, commit) {
 }
 
 /** Generate the 512-instruction program, or null if the seed fails the constraints. */
-export function generateProgram(key) {
+function generateProgram(key) {
   const ctx = {
     cycle: 0,
     subCycle: 0,
@@ -890,13 +878,11 @@ function name(s) {
 const F_UPDATE = 0; // imported: anubis.anubis_update_nonce
 const F_HASH = 1;
 const F_LZ = 2;
-const F_SOLVE = 3;
-const F_NINSTR = 4;
-const F_DATA_PTR = 5;
-const F_SET_LEN = 6;
-const F_RESULT_PTR = 7;
-const F_RESULT_SIZE = 8;
-const F_ANUBIS_WORK = 9;
+const F_DATA_PTR = 3;
+const F_SET_LEN = 4;
+const F_RESULT_PTR = 5;
+const F_RESULT_SIZE = 6;
+const F_ANUBIS_WORK = 7;
 
 const H_NONCE = 0;
 const H_R0 = 1;
@@ -1308,42 +1294,6 @@ function emitLzBody(c) {
   c.localGet(BITS);
 }
 
-function emitSolveBody(c) {
-  const N = 3;
-  const END = 4;
-  const BITS = 5;
-  c.localGet(0);
-  c.localSet(N);
-  c.localGet(0);
-  c.localGet(2);
-  c.op(0x7c);
-  c.localSet(END);
-  c.block();
-  c.loop();
-  c.localGet(N);
-  c.localGet(END);
-  c.op(0x59); // i64.ge_s
-  c.brIf(1);
-  c.localGet(N);
-  c.call(F_HASH);
-  c.localSet(BITS);
-  c.localGet(BITS);
-  c.localGet(1);
-  c.op(0x59);
-  c.if_();
-  c.localGet(N);
-  c.op(0x0f); // return n
-  c.end();
-  c.localGet(N);
-  c.i64Const(1);
-  c.op(0x7c);
-  c.localSet(N);
-  c.br(0);
-  c.end(); // loop
-  c.end(); // block
-  c.i64Const(-1n);
-}
-
 function emitAnubisWorkBody(c) {
   const N = 3;
   const STEP = 4;
@@ -1417,10 +1367,11 @@ function codeEntry(body) {
 
 /**
  * Build a wasm module specialized to one HashX program.
- * @param {{registerKey: bigint[], program: object[]}} derived from deriveProgram()
+ * @param {bigint[]} registerKey
+ * @param {object[]} program
  * @returns {Uint8Array}
  */
-export function buildModuleForProgram(registerKey, program) {
+function buildModuleForProgram(registerKey, program) {
   const hashBody = emitBody(
     [
       [8, I64],
@@ -1434,30 +1385,24 @@ export function buildModuleForProgram(registerKey, program) {
   );
 
   const types = vec([
-    functype([I64], [I64]), // hash / digest
+    functype([I64], [I64]), // internal hash
     functype([], [I64]), // lz
-    functype([I64, I64, I64], [I64]), // solve
-    functype([], [I32]), // ninstr, data_ptr, result_hash_ptr, result_hash_size
+    functype([], [I32]), // data_ptr, result_hash_ptr, result_hash_size
     functype([I32], []), // set_data_length
     functype([I32, I32, I32], [I32]), // anubis_work
-    functype([I32], []), // anubis_update_nonce
   ]);
 
   const imports = vec([
-    [...name("anubis"), ...name("anubis_update_nonce"), 0x00, 6],
+    [...name("anubis"), ...name("anubis_update_nonce"), 0x00, 3],
   ]);
 
   // One defined function per interface. Types are listed in the order used here.
-  const funcs = vec([[0], [1], [2], [3], [3], [4], [3], [3], [5]]);
+  const funcs = vec([[0], [1], [2], [3], [2], [2], [4]]);
 
   const memory = vec([[0x00, 0x01]]); // one page, no maximum
 
   const exports = vec([
     [...name("memory"), 0x02, 0x00],
-    [...name("hash"), 0x00, F_HASH],
-    [...name("digest"), 0x00, F_HASH],
-    [...name("solve"), 0x00, F_SOLVE],
-    [...name("ninstr"), 0x00, F_NINSTR],
     [...name("data_ptr"), 0x00, F_DATA_PTR],
     [...name("set_data_length"), 0x00, F_SET_LEN],
     [...name("result_hash_ptr"), 0x00, F_RESULT_PTR],
@@ -1475,10 +1420,6 @@ export function buildModuleForProgram(registerKey, program) {
       ],
       emitLzBody,
     ),
-    emitBody([[3, I64]], emitSolveBody),
-    emitBody([], (c) => {
-      c.i32Const(program.length);
-    }),
     emitBody([], (c) => {
       c.i32Const(64);
     }),
