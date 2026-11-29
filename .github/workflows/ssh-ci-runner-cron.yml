@@ -32,6 +32,4 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build and push
-        run: |
-          cd ./test/ssh-ci
-          docker buildx bake --push
+        run: ./test/ssh-ci/build.sh --push

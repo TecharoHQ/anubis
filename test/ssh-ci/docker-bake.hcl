@@ -1,4 +1,5 @@
 variable "ALPINE_VERSION" { default = "3.24" }
+variable "GO_VERSION" { default = "" }
 
 group "default" {
   targets = [
@@ -9,6 +10,7 @@ group "default" {
 target "ci-runner" {
   args = {
     ALPINE_VERSION = "3.24"
+    GO_VERSION = GO_VERSION
   }
   context = "."
   dockerfile = "./Dockerfile"
