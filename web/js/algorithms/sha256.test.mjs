@@ -66,11 +66,14 @@ after(async () => {
   await new Promise((resolve) => server?.close(resolve));
 });
 
-async function solve(difficulty) {
+async function solve(difficulty, configure = async () => {}) {
   requests = [];
   const page = await browser.newPage();
+  const messages = [];
+  page.on("console", (message) => messages.push(message.text()));
   try {
     await page.goto(origin);
+    await configure(page);
     await page.addScriptTag({ content: bundle });
     const result = await page.evaluate(
       async ({ difficulty }) => {
@@ -95,7 +98,7 @@ async function solve(difficulty) {
       },
       { difficulty },
     );
-    return { ...result, requests: [...requests] };
+    return { ...result, requests: [...requests], messages };
   } finally {
     await page.close();
   }
@@ -124,19 +127,112 @@ test("solves with the Rust module below the GPU threshold", async () => {
   );
 });
 
-test("uses WebGPU above its threshold when the browser has an adapter", async (t) => {
-  const probe = await browser.newPage();
-  await probe.goto(origin);
-  const supported = await probe.evaluate(async () => {
+async function hasHardwareWebGPU(page) {
+  return page.evaluate(async () => {
     try {
-      return navigator.gpu ? !!(await navigator.gpu.requestAdapter()) : false;
+      const adapter = await navigator.gpu?.requestAdapter({
+        powerPreference: "high-performance",
+      });
+      if (!adapter) {
+        return false;
+      }
+      const info = adapter.info ?? {};
+      const label = [
+        info.vendor,
+        info.architecture,
+        info.description,
+        info.device,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return (
+        info.isFallbackAdapter !== true &&
+        !/swiftshader|llvmpipe|lavapipe|software rasterizer/.test(label)
+      );
     } catch {
       return false;
     }
   });
-  await probe.close();
+}
+
+function installAdapter(info) {
+  Object.defineProperty(navigator, "gpu", {
+    configurable: true,
+    value: { requestAdapter: async () => ({ info }) },
+  });
+}
+
+for (const info of [
+  { isFallbackAdapter: true },
+  { vendor: "Google", description: "SwiftShader Device" },
+  { architecture: "llvmpipe" },
+  { device: "lavapipe" },
+  { description: "Software Rasterizer" },
+]) {
+  test(`hardware probe rejects software adapter ${JSON.stringify(info)}`, async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin);
+      await page.evaluate(installAdapter, info);
+      assert.equal(await hasHardwareWebGPU(page), false);
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+test("hardware probe accepts a hardware adapter", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(origin);
+    await page.evaluate(installAdapter, {
+      vendor: "AMD",
+      description: "Radeon",
+    });
+    assert.equal(await hasHardwareWebGPU(page), true);
+  } finally {
+    await page.close();
+  }
+});
+
+test("software WebGPU adapter falls back to WASM above the GPU threshold", async () => {
+  const info = { description: "SwiftShader Device" };
+  const { result, error, requests, messages } = await solve(
+    22,
+    async (page) => {
+      await page.evaluate(installAdapter, info);
+      await page.route("**/js/worker/webgpu.mjs?*", async (route) => {
+        const worker = await readFile(
+          "web/static/js/worker/webgpu.mjs",
+          "utf8",
+        );
+        await route.fulfill({
+          contentType: "text/javascript",
+          body: `(${installAdapter.toString()})(${JSON.stringify(info)});\n${worker}`,
+        });
+      });
+    },
+  );
+  assert.ok(result, error);
+  assert.equal(result.hash, expectedDigest(result.nonce));
+  assert.ok(requests.some((name) => name.endsWith("worker/wasm.mjs")));
+  assert.ok(
+    messages.some((message) => message.includes("software WebGPU adapter")),
+  );
+});
+
+test("uses WebGPU above its threshold when the browser has a hardware adapter", async (t) => {
+  const probe = await browser.newPage();
+  let supported;
+  try {
+    await probe.goto(origin);
+    supported = await hasHardwareWebGPU(probe);
+  } finally {
+    await probe.close();
+  }
   if (!supported) {
-    t.skip("no WebGPU adapter");
+    t.skip("no hardware WebGPU adapter");
     return;
   }
 
