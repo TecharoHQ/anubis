@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Reject non-finite (`NaN`, `Inf`), negative, and excessively large `elapsedTime` values during proof-of-work and WebAssembly challenge validation so client-controlled inputs cannot poison the `anubis_time_taken` Prometheus histogram.
 
+- Add `XFF_TRUSTED_PROXIES` (`--xff-trusted-proxies`) for running Anubis behind a reverse proxy that connects from a private address. Anubis then skips those proxies in `X-Forwarded-For` and keeps the client address, even when the client is on a private network ([#1270](https://github.com/TecharoHQ/anubis/issues/1270), [#1893](https://github.com/TecharoHQ/anubis/issues/1893)).
+
 ### Security
 
 #### golang.org/x/net -> v0.62.0 for CVE-2026-97045, CVE-2026-78661
