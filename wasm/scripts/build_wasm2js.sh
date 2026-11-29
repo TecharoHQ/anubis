@@ -7,7 +7,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 WASM2JS_VERSION="130"
 WASM2JS_FLAGS="-all --strip-debug --rse --rereloop --optimize-for-js --flatten --dce --dfo --fpcast-emu --denan --dealign --remove-imports --remove-unused-names --remove-unused-brs --reorder-functions --reorder-locals --strip-target-features --untee --vacuum -s 4 -ffm -lmu -tnh -iit -n"
-src_dirs=(./web/static/wasm/baseline)
+src_dirs=(./web/static/wasm/baseline ./wasm/scripts/build_wasm2js.sh)
 dst_dirs=(./web/js/gen/wasm2js)
 
 # Newest source file timestamp (unix seconds).
@@ -50,9 +50,9 @@ for fname in "${srcs[@]}"; do
 	output="./web/js/gen/wasm2js/$(basename "${fname}").js"
 	run_wasm2js "${fname}" -o "${output}"
 	# wasm2js emits an import of the anubis host module on line 1; replace it with
-	# a stub. Rewriting through a temp file rather than sed -i because BSD sed
+	# the worker progress bridge. Use a temp file rather than sed -i because BSD sed
 	# reads the next argument as a mandatory backup suffix and GNU sed does not.
 	tmp="$(mktemp)"
-	sed '1s$.*$const anubis = { anubis_update_nonce: (_ignored) => { } };$' "${output}" >"${tmp}"
+	sed '1s$.*$import * as anubis from "@lib/wasm2js-progress";$' "${output}" >"${tmp}"
 	mv -f "${tmp}" "${output}"
 done

@@ -19,6 +19,8 @@ let browser;
 let server;
 let origin;
 let bundle;
+let wasm2jsBundle;
+let wasm2jsWorker;
 let scenario;
 let requests;
 
@@ -59,6 +61,22 @@ before(async () => {
     ],
   });
   bundle = result.outputFiles[0].text;
+  const fallback = await build({
+    stdin: {
+      contents:
+        'import process from "./web/js/algorithms/wasm2js.ts"; window.solve = process;',
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    write: false,
+  });
+  wasm2jsBundle = fallback.outputFiles[0].text;
+  const worker = await build({
+    entryPoints: ["web/js/worker/wasm2js.ts"],
+    bundle: true,
+    write: false,
+  });
+  wasm2jsWorker = worker.outputFiles[0].text;
   server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/") {
@@ -96,6 +114,11 @@ before(async () => {
       }
       return;
     }
+    if (url.pathname.endsWith("/worker/wasm2js.mjs")) {
+      res.setHeader("Content-Type", "text/javascript");
+      res.end(wasm2jsWorker);
+      return;
+    }
     if (url.pathname.endsWith("/worker/wasm.mjs")) {
       res.setHeader("Content-Type", "text/javascript");
       res.end(
@@ -130,9 +153,12 @@ async function solve(config = {}) {
       if (config.disconnect) Math.random = () => 0;
       if (config.unsupported) window.WebAssembly = undefined;
     }, config);
-    await page.addScriptTag({ content: bundle });
+    await page.addScriptTag({
+      content: config.wasm2js ? wasm2jsBundle : bundle,
+    });
     return await page.evaluate(async (config) => {
       const controller = new AbortController();
+      const progress = [];
       const timeout = setTimeout(
         () => controller.abort(),
         config.abort ? 100 : 5000,
@@ -147,12 +173,19 @@ async function solve(config = {}) {
           config.data ?? "00".repeat(32),
           config.difficulty ?? 1,
           controller.signal,
-          undefined,
-          1,
+          (nonce) => {
+            progress.push(nonce);
+            if (config.progressOnly && progress.length === 2)
+              controller.abort();
+          },
+          config.threads ?? 1,
         );
-        return { result };
+        return { result, progress };
       } catch (error) {
-        return { error: { name: error.name, message: error.message } };
+        return {
+          error: { name: error.name, message: error.message },
+          progress,
+        };
       } finally {
         clearTimeout(timeout);
       }
@@ -311,5 +344,78 @@ for (const algorithm of ["hashx", "argon2id"]) {
     );
     validatedProof[0] ^= 1;
     assert.equal(wasm.anubis_validate(result.nonce, 1), 0);
+  });
+}
+
+for (const algorithm of ["sha256", "hashx"]) {
+  test(`wasm2js ${algorithm} reports progress without WebAssembly`, async () => {
+    const { error, progress } = await solve({
+      wasm2js: true,
+      unsupported: true,
+      algorithm,
+      difficulty: 32,
+      threads: 3,
+      progressOnly: true,
+    });
+    assert.equal(error?.name, "AbortError");
+    assert.deepEqual(progress, [1026, 2049]);
+  });
+}
+
+for (const algorithm of ["sha256", "hashx", "argon2id"]) {
+  test(`wasm2js ${algorithm} only reports progress from nonce zero`, async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin);
+      const messages = await page.evaluate(async (algorithm) => {
+        window.WebAssembly = undefined;
+        async function run(nonce, difficulty) {
+          const worker = new Worker(
+            "/prefix/.within.website/x/cmd/anubis/static/js/worker/wasm2js.mjs",
+          );
+          const progress = [];
+          try {
+            return await new Promise((resolve, reject) => {
+              const timeout = setTimeout(
+                () => reject(new Error("worker timed out")),
+                15000,
+              );
+              worker.onerror = (event) => {
+                clearTimeout(timeout);
+                reject(new Error(event.message));
+              };
+              worker.onmessage = ({ data }) => {
+                if (typeof data === "number") {
+                  progress.push(data);
+                  if (progress.length < 2) return;
+                }
+                clearTimeout(timeout);
+                resolve({ progress, result: data });
+              };
+              // Cross a reporting window after each hash to keep Argon2id fast.
+              worker.postMessage({
+                data: "00".repeat(32),
+                algorithm,
+                nonce,
+                difficulty,
+                threads: 1025,
+              });
+            });
+          } finally {
+            worker.terminate();
+          }
+        }
+        return {
+          primary: await run(0, 32),
+          secondary: await run(algorithm === "sha256" ? 2 : 1, 1),
+        };
+      }, algorithm);
+      assert.deepEqual(messages.primary.progress, [1025, 2050]);
+      assert.deepEqual(messages.secondary.progress, []);
+      assert.equal(typeof messages.secondary.result.hash, "string");
+      assert.ok(messages.secondary.result.nonce >= 1025);
+    } finally {
+      await page.close();
+    }
   });
 }
