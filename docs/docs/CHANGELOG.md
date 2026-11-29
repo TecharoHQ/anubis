@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Reject non-finite (`NaN`, `Inf`), negative, and excessively large `elapsedTime` values during proof-of-work and WebAssembly challenge validation so client-controlled inputs cannot poison the `anubis_time_taken` Prometheus histogram.
 
+### Added
+
+- Support Valkey/Redis authentication through `ANUBIS_VALKEY_USERNAME` and `ANUBIS_VALKEY_PASSWORD` environment variables.
+
 ### Security
 
 #### golang.org/x/net -> v0.62.0 for CVE-2026-97045, CVE-2026-78661
