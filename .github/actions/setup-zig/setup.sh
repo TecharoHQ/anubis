@@ -23,9 +23,9 @@ esac
 archive="${RUNNER_TEMP}/zig-${target}-${version}.tar.xz"
 curl --fail --location --retry 3 "https://ziglang.org/download/${version}/zig-${target}-${version}.tar.xz" -o "$archive"
 if command -v sha256sum >/dev/null 2>&1; then
-  echo "$checksum  $archive" | sha256sum --check
+  echo "$checksum  $archive" | sha256sum -c
 else
-  echo "$checksum  $archive" | shasum -a 256 --check
+  echo "$checksum  $archive" | shasum -a 256 -c
 fi
 destination="${RUNNER_TEMP}/zig-${target}-${version}"
 mkdir -p "$destination"

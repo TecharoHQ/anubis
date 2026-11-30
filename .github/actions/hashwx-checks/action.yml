@@ -3,6 +3,10 @@ description: Verify HashWX and exercise its benchmarks without timing thresholds
 runs:
   using: composite
   steps:
+    - name: Test Zig installer portability
+      shell: bash
+      run: node --test .github/actions/setup-zig/setup.test.mjs
+
     - name: Test HashWX and strict MVP compatibility
       shell: bash
       env:
