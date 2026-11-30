@@ -73,3 +73,43 @@ test("generated compilation does not hide an interpreted HashWX fallback", () =>
     false,
   );
 });
+
+test("conversion respects fast's four-bit difficulty steps", async () => {
+  const { equivalentDifficulty } = await import("./hashwx-stats.mjs");
+  const reference = { workerHashesPerSecond: 1024 };
+  const candidate = { workerHashesPerSecond: 64 };
+  assert.deepEqual(equivalentDifficulty(reference, candidate, 20, "fast"), {
+    bits: 16,
+    difficulty: 4,
+    difficultyUnits: "hex digits",
+  });
+  assert.deepEqual(equivalentDifficulty(reference, candidate, 20, "argon2id"), {
+    bits: 16,
+    difficulty: 16,
+    difficultyUnits: "bits",
+  });
+  assert.equal(
+    equivalentDifficulty(reference, { workerHashesPerSecond: 1 }, 2, "fast")
+      .difficulty,
+    null,
+  );
+});
+
+test("tier selection works for every Rust algorithm", async () => {
+  const { successfulWASMTier } = await import("./hashwx-stats.mjs");
+  assert.equal(
+    successfulWASMTier(
+      ["/wasm/simd128/hashx.wasm", "/wasm/mvp/hashx.wasm"],
+      "hashx",
+    ),
+    "mvp",
+  );
+  assert.equal(
+    successfulWASMTier(["/wasm/baseline/argon2id.wasm"], "argon2id"),
+    "baseline",
+  );
+  assert.equal(
+    successfulWASMTier(["/wasm/mvp/sha256.wasm"], "hashx"),
+    undefined,
+  );
+});

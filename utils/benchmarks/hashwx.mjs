@@ -10,13 +10,20 @@ import { chromium, firefox, webkit } from "playwright";
 import {
   summarize,
   compare,
-  successfulSHATier,
+  successfulWASMTier,
+  equivalentDifficulty,
   isCompiledHashWX,
 } from "./hashwx-stats.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const { values } = parseArgs({
   options: {
+    algorithms: { type: "string", default: "sha256,hashwx" },
+    "hashx-bits": { type: "string", default: "14" },
+    "argon2id-bits": { type: "string", default: "3" },
+    "fast-difficulty": { type: "string", default: "4" },
+    "fallback-hashx-bits": { type: "string", default: "10" },
+    "fallback-argon2id-bits": { type: "string", default: "1" },
     browser: { type: "string", default: "chromium" },
     backend: { type: "string", default: "wasm,wasm2js" },
     samples: { type: "string", default: "12" },
@@ -35,6 +42,9 @@ const { values } = parseArgs({
 });
 if (values.help) {
   console.log(`Usage: npm run bench:hashwx -- [options]
+  --algorithms sha256,hashwx|all (all adds fast, hashx, argon2id; slow aliases fast)
+  --hashx-bits 14 --argon2id-bits 3 --fast-difficulty 4
+  --fallback-hashx-bits 10 --fallback-argon2id-bits 1
   --browser chromium|firefox|webkit|all   --backend wasm,wasm2js
   --samples 12 --warmup 2 --validation-samples 4
   --sha-bits 22 --hashwx-bits 16
@@ -58,13 +68,34 @@ const timeout = integer("timeout-ms", 1000, 3600000);
 const bitSettings = {
   wasm: {
     sha256: integer("sha-bits", 1, 28),
+    hashx: integer("hashx-bits", 1, 28),
+    argon2id: integer("argon2id-bits", 1, 12),
+    fast: integer("fast-difficulty", 1, 6),
     hashwx: integer("hashwx-bits", 1, 28),
   },
   wasm2js: {
     sha256: integer("fallback-sha-bits", 1, 28),
+    hashx: integer("fallback-hashx-bits", 1, 28),
+    argon2id: integer("fallback-argon2id-bits", 1, 12),
+    fast: integer("fast-difficulty", 1, 6),
     hashwx: integer("fallback-hashwx-bits", 1, 28),
   },
 };
+const algorithms =
+  values.algorithms === "all"
+    ? ["sha256", "hashwx", "hashx", "argon2id", "fast"]
+    : values.algorithms.split(",");
+assert.equal(
+  new Set(algorithms).size,
+  algorithms.length,
+  "duplicate algorithms",
+);
+assert.ok(
+  algorithms.includes("sha256") && algorithms.includes("hashwx"),
+  "include sha256 and hashwx for calibration",
+);
+for (const algorithm of algorithms)
+  assert.ok(algorithm in bitSettings.wasm, "invalid --algorithms");
 const browsers =
   values.browser === "all"
     ? ["chromium", "firefox", "webkit"]
@@ -78,7 +109,7 @@ for (const name of backends)
 
 // Instrument the served worker source only. Product workers remain unchanged.
 const workerPrelude = `
-let benchmarkStart=0, benchmarkPrograms=0, benchmarkLast=0, benchmarkWrapped=false, benchmarkInterpreterCalls=0;
+let benchmarkStart=0, benchmarkPrograms=0, benchmarkLast=0, benchmarkWrapped=false, benchmarkInterpreterCalls=0, benchmarkCryptoCalls=0;
 addEventListener("message",event=>{
  if(event.data && typeof event.data==="object" && event.data.data){benchmarkStart=performance.now();}
 });
@@ -98,11 +129,15 @@ if(typeof WebAssembly === "object"){
   const module=Reflect.construct(target,args);benchmarkPrograms++;return module;
  }});
 }
+if(self.crypto?.subtle){
+ const digest=crypto.subtle.digest.bind(crypto.subtle);
+ crypto.subtle.digest=(...args)=>{benchmarkCryptoCalls++;return digest(...args)};
+}
 const benchmarkPostMessage=postMessage.bind(self);
 self.postMessage=(value,...rest)=>{
  if(typeof value==="number"){if(value<benchmarkLast)benchmarkWrapped=true;benchmarkLast=value;}
  if(value && typeof value==="object" && "hash" in value){
-  value={...value,benchmarkWorkerMs:performance.now()-benchmarkStart,benchmarkPrograms,benchmarkWrapped,benchmarkInterpreterCalls};
+  value={...value,benchmarkWorkerMs:performance.now()-benchmarkStart,benchmarkPrograms,benchmarkWrapped,benchmarkInterpreterCalls,benchmarkCryptoCalls};
  }
  return benchmarkPostMessage(value,...rest);
 };
@@ -112,6 +147,7 @@ const bundled = await build({
     contents: `
 import sha256 from "./web/js/algorithms/wasm.ts";
 import hashwx from "./web/js/algorithms/hashwx.ts";
+import fast from "./web/js/algorithms/fast.ts";
 const originalFetch=window.fetch.bind(window);
 let requests=[];
 window.fetch=(input,options)=>{requests.push(String(input));return originalFetch(input,options)};
@@ -120,7 +156,7 @@ window.benchmarkSolve=async(algorithm,data,bits,timeout)=>{
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeout);
  const start=performance.now();
  try{
-  const proof=await ({sha256,hashwx})[algorithm]({basePrefix:"",version:"benchmark",algorithm},data,bits,controller.signal,undefined,1);
+  const proof=await ({sha256,hashwx,hashx:sha256,argon2id:sha256,fast})[algorithm]({basePrefix:"",version:"benchmark",algorithm},data,bits,controller.signal,undefined,1);
   return {...proof,wallMs:performance.now()-start,requests};
  }finally{clearTimeout(timer)}
 };`,
@@ -132,6 +168,18 @@ window.benchmarkSolve=async(algorithm,data,bits,timeout)=>{
 const hashwxModule = await WebAssembly.compile(
   await readFile(`${root}/web/static/hashwx/hashwx.wasm`),
 );
+const verifierModules = Object.fromEntries(
+  await Promise.all(
+    algorithms
+      .filter((name) => ["hashx", "argon2id"].includes(name))
+      .map(async (name) => [
+        name,
+        await WebAssembly.compile(
+          await readFile(`${root}/web/static/wasm/baseline/${name}.wasm`),
+        ),
+      ]),
+  ),
+);
 let currentBackend;
 const server = createServer(async (req, res) => {
   try {
@@ -142,7 +190,7 @@ const server = createServer(async (req, res) => {
       return;
     }
     const match = url.pathname.match(
-      /^\/\.within\.website\/x\/cmd\/anubis\/static\/(hashwx\/hashwx\.wasm|wasm\/(?:simd128|baseline|mvp)\/sha256\.wasm|js\/worker\/(?:hashwx|wasm|wasm2js)\.mjs)$/,
+      /^\/\.within\.website\/x\/cmd\/anubis\/static\/(hashwx\/hashwx\.wasm|wasm\/(?:simd128|baseline|mvp)\/(?:sha256|hashx|argon2id)\.wasm|js\/worker\/(?:hashwx|wasm|wasm2js|sha256)\.mjs)$/,
     );
     if (!match) {
       res.writeHead(404);
@@ -176,7 +224,35 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 async function verify(algorithm, data, proof, bits) {
   const nonce = BigInt(proof.nonce);
   const input = Buffer.from(data, "hex");
-  if (algorithm === "sha256") {
+  if (algorithm === "fast") {
+    const hash = createHash("sha256")
+      .update(data + proof.nonce)
+      .digest("hex");
+    assert.equal(hash, proof.hash, "fast proof mismatch");
+    assert.ok(hash.startsWith("0".repeat(bits)), "fast missed target");
+  } else if (algorithm in verifierModules) {
+    assert.ok(
+      nonce >= 0n && nonce <= 0xffffffffn,
+      "nonce outside uint32 space",
+    );
+    const w = (
+      await WebAssembly.instantiate(verifierModules[algorithm], {
+        anubis: { anubis_update_nonce: () => {} },
+      })
+    ).exports;
+    new Uint8Array(w.memory.buffer, w.data_ptr(), input.length).set(input);
+    w.set_data_length(input.length);
+    const hash = Buffer.from(proof.hash, "hex");
+    assert.equal(hash.length, w.verification_hash_size());
+    new Uint8Array(w.memory.buffer, w.verification_hash_ptr(), hash.length).set(
+      hash,
+    );
+    assert.equal(
+      w.anubis_validate(Number(nonce), bits),
+      1,
+      `${algorithm} proof mismatch or missed target`,
+    );
+  } else if (algorithm === "sha256") {
     assert.ok(nonce <= 0xffffffffn, "SHA256 wrapped its nonce space");
     const counter = Buffer.alloc(4);
     if (input[63] < 128) counter.writeUInt32BE(Number(nonce));
@@ -228,7 +304,9 @@ const report = {
     ...values,
     threads: 1,
     sha256Path: "CPU (no WebGPU)",
-    difficultyUnits: "bits",
+    difficultyUnits: "bits, except fast uses hex digits (4 bits each)",
+    aliases: { slow: "fast" },
+    algorithms,
   },
   results: [],
 };
@@ -250,7 +328,9 @@ try {
         await page.goto(origin);
         await page.addScriptTag({ content: bundled.outputFiles[0].text });
         const bits = bitSettings[backend];
-        const observations = { sha256: [], hashwx: [] };
+        const emptyObservations = () =>
+          Object.fromEntries(algorithms.map((name) => [name, []]));
+        const observations = emptyObservations();
         const run = async (algorithm, difficulty, index, phase) => {
           const data = createHash("sha512")
             .update(`${values.seed}:${phase}:${index}`)
@@ -268,7 +348,7 @@ try {
           );
           let attempts = Number(BigInt(proof.nonce) + 1n);
           assert.ok(Number.isSafeInteger(attempts));
-          const tier = successfulSHATier(proof.requests);
+          const tier = successfulWASMTier(proof.requests, algorithm);
           if (algorithm === "sha256" && tier === "simd128")
             attempts = Math.ceil(attempts / 4) * 4;
           if (backend === "wasm" && algorithm === "hashwx")
@@ -278,7 +358,9 @@ try {
             );
           const row = {
             algorithm,
-            bits: difficulty,
+            bits: difficulty * (algorithm === "fast" ? 4 : 1),
+            difficulty,
+            difficultyUnits: algorithm === "fast" ? "hex digits" : "bits",
             index,
             data,
             nonce: String(proof.nonce),
@@ -286,7 +368,12 @@ try {
             attempts,
             workerMs: proof.benchmarkWorkerMs,
             wallMs: proof.wallMs,
-            tier: tier ?? backend,
+            tier:
+              algorithm === "fast"
+                ? proof.benchmarkCryptoCalls > 0
+                  ? "webcrypto"
+                  : "javascript"
+                : (tier ?? backend),
             generatedPrograms: proof.benchmarkPrograms,
             interpreterCalls: proof.benchmarkInterpreterCalls,
           };
@@ -294,42 +381,59 @@ try {
           return row;
         };
         console.error(
-          `${name}/${backend}: warmup ${warmup}, measurement ${samples} pairs`,
+          `${name}/${backend}: warmup ${warmup}, measurement ${samples} rounds`,
         );
         for (let index = 0; index < warmup; index++)
-          for (const algorithm of ["sha256", "hashwx"])
+          for (const algorithm of algorithms)
             await run(algorithm, bits[algorithm], index, "warmup");
         for (let index = 0; index < samples; index++) {
-          for (const algorithm of index % 2
-            ? ["hashwx", "sha256"]
-            : ["sha256", "hashwx"])
+          for (const algorithm of [
+            ...algorithms.slice(index % algorithms.length),
+            ...algorithms.slice(0, index % algorithms.length),
+          ])
             observations[algorithm].push(
               await run(algorithm, bits[algorithm], index, "measurement"),
             );
-          console.error(`${name}/${backend}: pair ${index + 1}/${samples}`);
+          console.error(`${name}/${backend}: round ${index + 1}/${samples}`);
         }
-        const summary = {
-          sha256: summarize(observations.sha256),
-          hashwx: summarize(observations.hashwx),
-        };
+        const summary = Object.fromEntries(
+          algorithms.map((name) => [name, summarize(observations[name])]),
+        );
+        const comparisons = Object.fromEntries(
+          algorithms.map((name) => [
+            name,
+            {
+              costRelativeToSHA256:
+                summary.sha256.workerHashesPerSecond /
+                summary[name].workerHashesPerSecond,
+              costRelativeToHashWX:
+                summary.hashwx.workerHashesPerSecond /
+                summary[name].workerHashesPerSecond,
+              equivalentToSHA256: equivalentDifficulty(
+                summary.sha256,
+                summary[name],
+                bits.sha256,
+                name,
+              ),
+            },
+          ]),
+        );
         const conversion = compare(summary.sha256, summary.hashwx, bits.sha256);
-        const validation = { sha256: [], hashwx: [] };
-        if (conversion.roundedHashWXBits !== null) {
-          for (let index = 0; index < validationSamples; index++) {
-            for (const algorithm of index % 2
-              ? ["hashwx", "sha256"]
-              : ["sha256", "hashwx"])
+        const validation = emptyObservations();
+        for (let index = 0; index < validationSamples; index++) {
+          for (const algorithm of [
+            ...algorithms.slice(index % algorithms.length),
+            ...algorithms.slice(0, index % algorithms.length),
+          ])
+            if (comparisons[algorithm].equivalentToSHA256.difficulty !== null)
               validation[algorithm].push(
                 await run(
                   algorithm,
-                  algorithm === "sha256"
-                    ? bits.sha256
-                    : conversion.roundedHashWXBits,
+                  comparisons[algorithm].equivalentToSHA256.difficulty,
                   index,
                   "validation",
                 ),
               );
-          }
         }
         const entry = {
           browser: name,
@@ -337,11 +441,15 @@ try {
           backend,
           summary,
           conversion,
+          comparisons,
           observations,
           validation: validation.sha256.length
             ? {
-                sha256: summarize(validation.sha256),
-                hashwx: summarize(validation.hashwx),
+                ...Object.fromEntries(
+                  algorithms
+                    .filter((name) => validation[name].length)
+                    .map((name) => [name, summarize(validation[name])]),
+                ),
                 observations: validation,
               }
             : null,
@@ -351,6 +459,10 @@ try {
           await writeFile(
             values.output,
             JSON.stringify(report, null, 2) + "\n",
+          );
+        for (const algorithm of algorithms)
+          console.error(
+            `${name}/${backend}/${algorithm}: ${summary[algorithm].workerHashesPerSecond.toFixed(1)} attempts/s; ${comparisons[algorithm].costRelativeToSHA256.toFixed(2)}x SHA256 cost; SHA256 ${bits.sha256} bits -> ${comparisons[algorithm].equivalentToSHA256.difficulty} ${comparisons[algorithm].equivalentToSHA256.difficultyUnits}`,
           );
         console.error(
           `${name}/${backend}: HashWX ${conversion.costRatio.toFixed(2)}x per attempt; subtract ${conversion.bitsToSubtract.toFixed(2)} bits (${bits.sha256} -> ${conversion.roundedHashWXBits})`,

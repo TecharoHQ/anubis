@@ -47,10 +47,39 @@ export function compare(sha256, hashwx, referenceBits) {
 }
 
 export function successfulSHATier(requests) {
+  return successfulWASMTier(requests, "sha256");
+}
+
+export function successfulWASMTier(requests, algorithm) {
   return requests
-    .map((url) => url.match(/wasm\/(simd128|baseline|mvp)\/sha256/)?.[1])
+    .map(
+      (url) =>
+        url.match(
+          new RegExp(`wasm/(simd128|baseline|mvp)/${algorithm}\\.wasm`),
+        )?.[1],
+    )
     .filter(Boolean)
     .at(-1);
+}
+
+export function equivalentDifficulty(
+  reference,
+  candidate,
+  referenceBits,
+  algorithm,
+) {
+  const bits =
+    referenceBits -
+    Math.log2(
+      reference.workerHashesPerSecond / candidate.workerHashesPerSecond,
+    );
+  const step = algorithm === "fast" ? 4 : 1;
+  const rounded = Math.round(bits / step);
+  return {
+    bits,
+    difficulty: rounded >= 1 && rounded * step <= 64 ? rounded : null,
+    difficultyUnits: step === 4 ? "hex digits" : "bits",
+  };
 }
 
 export function isCompiledHashWX(proof) {
