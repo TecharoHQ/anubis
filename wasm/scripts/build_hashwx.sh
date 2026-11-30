@@ -20,7 +20,11 @@ command -v zig >/dev/null
 work="$(mktemp -d ./web/static/hashwx/.build.XXXXXX)"
 trap 'rm -rf "$work"' EXIT
 src=wasm/hashwx/vendor
-zig cc -target wasm32-wasi -mcpu=mvp -mexec-model=reactor -O3 -g0 -Wl,--strip-all -DNDEBUG \
+# Zig's default 16 MiB wasm stack makes every wazero instantiation reserve 257
+# pages (~38 MiB allocated, several ms) for a verifier that needs 16 KiB of arena.
+# A 1 MiB stack and 2 MiB initial memory are enough; see wasm/hashwx_bench_test.go.
+zig cc -target wasm32-wasi -mcpu=mvp -mexec-model=reactor -O3 -g0 -Wl,--strip-all \
+  -Wl,--initial-memory=2097152 -Wl,-z,stack-size=1048576 -DNDEBUG \
   -I "$src/include" -I "$src/src" \
   "$src/src/compiler.c" "$src/src/compiler_wasm.c" "$src/src/context.c" \
   "$src/src/hashwx.c" "$src/src/program.c" "$src/src/program_exec.c" \

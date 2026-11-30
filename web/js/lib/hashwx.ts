@@ -16,6 +16,38 @@ export interface HashWXExports {
   hwx_memory_ptr: () => number;
 }
 
+export interface Epoch {
+  low: number;
+  high: number;
+}
+
+// Each worker owns whole 65,536-nonce epochs. Starting at worker * 65536 keeps
+// the workers disjoint without a shared counter; advancing all of them by
+// threads * 65536 preserves that.
+export function initialEpoch(worker: number, threads: number): Epoch {
+  if (
+    !Number.isInteger(worker) ||
+    !Number.isInteger(threads) ||
+    worker < 0 ||
+    threads < 1 ||
+    worker >= threads
+  ) {
+    throw new Error("invalid HashWX worker/thread count");
+  }
+  return {
+    low: (worker * 65536) >>> 0,
+    high: Math.floor(worker / 65536),
+  };
+}
+
+export function advanceEpoch(epoch: Epoch, threads: number): Epoch {
+  const next = epoch.low + threads * 65536;
+  return {
+    low: next >>> 0,
+    high: epoch.high + Math.floor(next / 4294967296),
+  };
+}
+
 export function hashWXSeed(
   data: Uint8Array,
   low: number,

@@ -1,5 +1,11 @@
 import * as interpreter from "../gen/wasm2js/hashwx.wasm.js";
-import { HashWXExports, hashWXSeed, nonceString } from "@lib/hashwx";
+import {
+  HashWXExports,
+  advanceEpoch,
+  hashWXSeed,
+  initialEpoch,
+  nonceString,
+} from "@lib/hashwx";
 import { hexToUint8Array, uint8ArrayToHex } from "@lib/wasm";
 import { WorkerArgs } from "@lib/worker";
 
@@ -45,8 +51,7 @@ addEventListener(
         throw new Error("HashWX allocation failed");
 
       // Each worker owns entire 65,536-nonce epochs to avoid duplicate compilation.
-      let low = (nonce * 65536) >>> 0;
-      let high = Math.floor(nonce / 65536);
+      let { low, high } = initialEpoch(nonce, threads);
       let attempts = 0;
       for (;;) {
         const seed = hashWXSeed(challenge, low, high);
@@ -113,10 +118,8 @@ addEventListener(
             if (stopped) return;
           }
         }
-        const next = low + threads * 65536;
-        high += Math.floor(next / 4294967296);
+        ({ low, high } = advanceEpoch({ low, high }, threads));
         if (high > 0xffffffff) throw new Error("HashWX nonce space exhausted");
-        low = next >>> 0;
       }
     } catch (err) {
       postMessage({ error: String(err) });

@@ -231,6 +231,46 @@ const cases = vectors.map((v) => ({
   high: Number(BigInt(v.nonce) >> 32n),
 }));
 
+test("worker epoch ranges cover the nonce space exactly once", () => {
+  for (const threads of [1, 2, 3, 8, 255]) {
+    const ranges = [];
+    for (let worker = 0; worker < threads; worker++) {
+      let epoch = helpers.initialEpoch(worker, threads);
+      for (let step = 0; step < 4; step++) {
+        const start = (BigInt(epoch.high) << 32n) | BigInt(epoch.low);
+        ranges.push([start, start + 65536n]);
+        epoch = helpers.advanceEpoch(epoch, threads);
+      }
+    }
+    ranges.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    assert.equal(ranges[0][0], 0n, `${threads} workers start at zero`);
+    for (let i = 1; i < ranges.length; i++) {
+      assert.equal(
+        ranges[i][0],
+        ranges[i - 1][1],
+        `${threads} workers: no gap or overlap at ${ranges[i][0]}`,
+      );
+    }
+  }
+});
+
+test("epoch advance carries low into high and rejects invalid workers", () => {
+  assert.deepEqual(helpers.advanceEpoch({ low: 0xffff0000, high: 0 }, 1), {
+    low: 0,
+    high: 1,
+  });
+  assert.deepEqual(
+    helpers.advanceEpoch({ low: 0xffff0000, high: 0xffffffff }, 1),
+    { low: 0, high: 0x100000000 },
+  );
+  assert.deepEqual(helpers.initialEpoch(65534, 65535), {
+    low: 0xfffe0000,
+    high: 0,
+  });
+  assert.throws(() => helpers.initialEpoch(2, 2), /worker/);
+  assert.throws(() => helpers.initialEpoch(-1, 2), /worker/);
+});
+
 for (const backend of ["compiled", "interpreted", "wasm2js"]) {
   test(`${backend} matches native vectors at epoch and uint64 boundaries`, async () => {
     const savedWASM = globalThis.WebAssembly,
