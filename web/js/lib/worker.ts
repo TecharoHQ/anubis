@@ -299,11 +299,6 @@ const raceWorkers = (
             console.warn(
               "anubis: proof of work workers died without running, respawning them",
             );
-            // No worker has produced output, so none is known to be executing
-            // WASM. The whole batch is being replaced; terminate it now rather
-            // than waiting for cooperative stops that CSP-blocked workers
-            // cannot acknowledge.
-            workers.forEach((w) => failedWorkers.add(w));
             stopWorkers();
             startWorkers();
             return;
