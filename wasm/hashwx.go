@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/api"
 )
 
 var ErrHashWXInvalidInput = errors.New("wasm: invalid HashWX input")
@@ -19,6 +21,18 @@ var ErrHashWXInvalidInput = errors.New("wasm: invalid HashWX input")
 type HashWXRunner struct {
 	runtime wazero.Runtime
 	code    wazero.CompiledModule
+	pool    chan *hashWXInstance
+	closed  atomic.Bool
+}
+
+// hashWXInstance is one reusable wasm instance. hwx_init allocates the HashWX
+// context once; every later hwx_make/hwx_eval pair reuses it.
+type hashWXInstance struct {
+	mod       api.Module
+	seedPtr   api.Function
+	resultPtr api.Function
+	make      api.Function
+	eval      api.Function
 }
 
 func NewHashWXRunner(ctx context.Context, data []byte) (*HashWXRunner, error) {
@@ -39,10 +53,76 @@ func NewHashWXRunner(ctx context.Context, data []byte) (*HashWXRunner, error) {
 			return nil, fmt.Errorf("%w: missing %s", ErrHashWXInvalidInput, name)
 		}
 	}
-	return &HashWXRunner{runtime: runtime, code: code}, nil
+	return &HashWXRunner{
+		runtime: runtime,
+		code:    code,
+		pool:    make(chan *hashWXInstance, cap(verificationSlots)),
+	}, nil
 }
 
-func (r *HashWXRunner) Close(ctx context.Context) error { return r.runtime.Close(ctx) }
+func (r *HashWXRunner) Close(ctx context.Context) error {
+	if !r.closed.CompareAndSwap(false, true) {
+		return nil
+	}
+	for {
+		select {
+		case <-r.pool:
+		default:
+			return r.runtime.Close(ctx)
+		}
+	}
+}
+
+func (r *HashWXRunner) acquireModule(ctx context.Context) (*hashWXInstance, error) {
+	select {
+	case inst := <-r.pool:
+		return inst, nil
+	default:
+	}
+	mod, err := r.runtime.InstantiateModule(ctx, r.code, wazero.NewModuleConfig().WithName("").WithStartFunctions("_initialize"))
+	if err != nil {
+		return nil, fmt.Errorf("wasm: instantiate HashWX: %w", err)
+	}
+	inst := &hashWXInstance{
+		mod:       mod,
+		seedPtr:   mod.ExportedFunction("hwx_seed_ptr"),
+		resultPtr: mod.ExportedFunction("hwx_result_ptr"),
+		make:      mod.ExportedFunction("hwx_make"),
+		eval:      mod.ExportedFunction("hwx_eval"),
+	}
+	values, err := mod.ExportedFunction("hwx_init").Call(ctx, 0)
+	if err != nil {
+		inst.close()
+		return nil, err
+	}
+	if len(values) == 0 || values[0] != 1 {
+		inst.close()
+		return nil, errors.New("wasm: HashWX allocation failed")
+	}
+	return inst, nil
+}
+
+func (r *HashWXRunner) releaseModule(inst *hashWXInstance) {
+	if inst == nil {
+		return
+	}
+	if r.closed.Load() {
+		inst.close()
+		return
+	}
+	select {
+	case r.pool <- inst:
+	default:
+		inst.close()
+	}
+}
+
+func (i *hashWXInstance) close() {
+	if i.mod != nil {
+		_ = i.mod.Close(context.Background())
+		i.mod = nil
+	}
+}
 
 // The domain and LE64 epoch encoding are part of the version-1 wire protocol.
 func hashWXSeed(data []byte, nonce uint64) [32]byte {
@@ -58,46 +138,44 @@ func hashWXSeed(data []byte, nonce uint64) [32]byte {
 }
 
 func (r *HashWXRunner) hashSeed(ctx context.Context, seed [32]byte, nonce uint64) ([]byte, error) {
-	mod, err := r.runtime.InstantiateModule(ctx, r.code, wazero.NewModuleConfig().WithName("").WithStartFunctions("_initialize"))
-	if err != nil {
-		return nil, fmt.Errorf("wasm: instantiate HashWX: %w", err)
-	}
-	defer mod.Close(ctx) //nolint:errcheck
-	call := func(name string, args ...uint64) (uint64, error) {
-		values, err := mod.ExportedFunction(name).Call(ctx, args...)
-		if err != nil {
-			return 0, err
-		}
-		if len(values) == 0 {
-			return 0, nil
-		}
-		return values[0], nil
-	}
-	initialized, err := call("hwx_init", 0)
+	inst, err := r.acquireModule(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if initialized != 1 {
-		return nil, errors.New("wasm: HashWX allocation failed")
+	hash, err := inst.hashSeed(ctx, seed, nonce)
+	if err != nil {
+		inst.close()
+		return nil, err
 	}
-	ptr, err := call("hwx_seed_ptr")
+	r.releaseModule(inst)
+	return hash, nil
+}
+
+func (i *hashWXInstance) hashSeed(ctx context.Context, seed [32]byte, nonce uint64) ([]byte, error) {
+	values, err := i.seedPtr.Call(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !mod.Memory().Write(uint32(ptr), seed[:]) {
+	if len(values) == 0 {
+		return nil, errors.New("wasm: HashWX seed pointer missing")
+	}
+	if !i.mod.Memory().Write(uint32(values[0]), seed[:]) {
 		return nil, errors.New("wasm: HashWX seed out of bounds")
 	}
-	if _, err := call("hwx_make"); err != nil {
+	if _, err := i.make.Call(ctx); err != nil {
 		return nil, err
 	}
-	if _, err := call("hwx_eval", uint64(uint32(nonce)), uint64(uint32(nonce>>32)), 0); err != nil {
+	if _, err := i.eval.Call(ctx, uint64(uint32(nonce)), uint64(uint32(nonce>>32)), 0); err != nil {
 		return nil, err
 	}
-	ptr, err = call("hwx_result_ptr")
+	values, err = i.resultPtr.Call(ctx)
 	if err != nil {
 		return nil, err
 	}
-	result, ok := mod.Memory().Read(uint32(ptr), 8)
+	if len(values) == 0 {
+		return nil, errors.New("wasm: HashWX result pointer missing")
+	}
+	result, ok := i.mod.Memory().Read(uint32(values[0]), 8)
 	if !ok {
 		return nil, errors.New("wasm: HashWX result out of bounds")
 	}
