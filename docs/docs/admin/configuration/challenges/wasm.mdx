@@ -1,6 +1,6 @@
 # Proof of Work (WebAssembly)
 
-Anubis supports using [WebAssembly](https://en.wikipedia.org/wiki/WebAssembly) to speed up proof of work validation. Proof of work functions as a randomized delay to prevent clients from overwhelming your server with traffic. All WebAssembly proof of work functions are written in Rust.
+Anubis supports using [WebAssembly](https://en.wikipedia.org/wiki/WebAssembly) to speed up proof of work validation. Proof of work functions as a randomized delay to prevent clients from overwhelming your server with traffic. Most WebAssembly proof of work functions are written in Rust. The experimental `hashwx` method uses C compiled with Zig.
 
 :::note
 
@@ -15,6 +15,7 @@ Additionally due to complicated facts and circumstances involving it being compl
 Anubis offers the following WebAssembly proof of work functions:
 
 - [argon2id](#argon2id) (via the [`argon2id`](https://docs.rs/argon2/latest/argon2/) crate)
+- [hashwx](#hashwx-experimental) (experimental, via [HashWX](https://github.com/tevador/hashwx))
 - [hashx](#hashx) (via the [`hashx`](https://docs.rs/hashx/latest/hashx/index.html) crate)
 - [sha256](#sha256) (via the [`sha2`](https://docs.rs/sha2/latest/sha2/) crate)
 
@@ -92,3 +93,28 @@ thresholds:
       algorithm: sha256
       difficulty: 16
 ```
+
+## `hashwx` (experimental)
+
+HashWX generates proof-of-work programs and changes the program after each 65,536 attempts.
+The browser uses generated WebAssembly programs when available, with a wasm2js interpreter fallback.
+The server verifies proofs through wazero without CGO.
+Zig is required when building the assets.
+
+Set `algorithm: hashwx` in a challenge rule. Difficulty counts leading zero bits.
+The existing challenge methods and default configuration remain available.
+
+Before wider deployment:
+
+- Run `npm run bench:hashwx -- --browser all --output hashwx-scaling.json` on representative client devices.
+  The benchmark compares single-worker CPU solvers. It excludes SHA256 WebGPU.
+  The measured bit offset includes initialization and program compilation costs, so it depends on the selected difficulties.
+- Measure solve times on mobile devices, browsers with disabled WebAssembly, and clients with multiple workers.
+- Reduce verifier allocations and measure concurrent verification throughput.
+  The prototype creates a WebAssembly instance for each proof.
+- Test the ppc64le and riscv64 runtime paths on production hardware.
+  Cross-compilation alone does not measure their verification cost.
+- Review LGPLv3 packaging for the vendored HashWX library and preserve its source, license notices, and rebuild instructions.
+
+CI builds the assets, checks WASM and wasm2js proofs, and exercises the benchmark without performance thresholds.
+Benchmark smoke results are available as workflow artifacts. They are correctness checks, not deployment calibration results.
