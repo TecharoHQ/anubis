@@ -26,7 +26,9 @@
     "spellcheck": "cspell --no-progress --config .vscode/cspell.json \"**\"",
     "prepare": "husky && go mod download && cargo fetch",
     "format": "prettier -w . 2>&1 >/dev/null && go tool goimports -w .",
-    "assets:hashwx": "bash ./wasm/scripts/build_hashwx.sh"
+    "assets:hashwx": "bash ./wasm/scripts/build_hashwx.sh",
+    "bench:hashwx": "node utils/benchmarks/hashwx.mjs",
+    "test:hashwx-benchmark": "node --test utils/benchmarks/hashwx-stats.test.mjs"
   },
   "author": "",
   "license": "ISC",
