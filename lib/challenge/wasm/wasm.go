@@ -55,14 +55,6 @@ func (i *Impl) Validate(r *http.Request, lg *slog.Logger, in *chall.ValidateInpu
 		return err
 	}
 
-	if i.algorithm == "sha256" {
-		for _, cookie := range r.CookiesNamed("techaro.lol-anubis-webgpu-software") {
-			if cookie.Value == in.Challenge.RandomData {
-				return chall.NewError("validate", localization.GetLocalizer(r).T("client_error_browser"), chall.ErrFailed)
-			}
-		}
-	}
-
 	nonceStr := r.FormValue("nonce")
 	if nonceStr == "" {
 		return chall.NewError("validate", "invalid response", fmt.Errorf("%w nonce", chall.ErrMissingField))

@@ -11,9 +11,6 @@ let server;
 let origin;
 let bundle;
 let requests;
-const redemptionPath =
-  "/prefix/.within.website/x/cmd/anubis/api/pass-challenge";
-const softwareCookie = "techaro.lol-anubis-webgpu-software";
 
 before(async () => {
   const result = await build({
@@ -29,10 +26,6 @@ before(async () => {
 
   server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
-    if (url.pathname === redemptionPath) {
-      res.end(req.headers.cookie ?? "");
-      return;
-    }
     if (url.pathname === "/") {
       res.setHeader("Content-Type", "text/html");
       res.end("<!doctype html><title>SHA-256 selection</title>");
@@ -105,17 +98,7 @@ async function solve(difficulty, configure = async () => {}) {
       },
       { difficulty },
     );
-    const redemptionCookie = await page.evaluate(async (path) => {
-      return (await fetch(path)).text();
-    }, redemptionPath);
-    return {
-      ...result,
-      requests: [...requests],
-      messages,
-      redemptionCookie,
-      cookies: await page.context().cookies(origin + redemptionPath),
-      rootCookies: await page.context().cookies(origin),
-    };
+    return { ...result, requests: [...requests], messages };
   } finally {
     await page.close();
   }
@@ -131,8 +114,7 @@ const expectedDigest = (nonce) => {
 };
 
 test("solves with the Rust module below the GPU threshold", async () => {
-  const { result, error, requests, redemptionCookie } = await solve(8);
-  assert.equal(redemptionCookie, "");
+  const { result, error, requests } = await solve(8);
   assert.ok(result, error);
   assert.equal(result.hash, expectedDigest(result.nonce));
   assert.ok(
@@ -145,12 +127,29 @@ test("solves with the Rust module below the GPU threshold", async () => {
   );
 });
 
-async function hasWebGPU(page) {
+async function hasHardwareWebGPU(page) {
   return page.evaluate(async () => {
     try {
-      return !!(await navigator.gpu?.requestAdapter({
+      const adapter = await navigator.gpu?.requestAdapter({
         powerPreference: "high-performance",
-      }));
+      });
+      if (!adapter) {
+        return false;
+      }
+      const info = adapter.info ?? {};
+      const label = [
+        info.vendor,
+        info.architecture,
+        info.description,
+        info.device,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return (
+        info.isFallbackAdapter !== true &&
+        !/swiftshader|llvmpipe|lavapipe|software rasterizer/.test(label)
+      );
     } catch {
       return false;
     }
@@ -160,15 +159,7 @@ async function hasWebGPU(page) {
 function installAdapter(info) {
   Object.defineProperty(navigator, "gpu", {
     configurable: true,
-    value: {
-      requestAdapter: async () => ({
-        info,
-        requestDevice: async () => {
-          console.warn("test: requestDevice called");
-          throw new Error("test: device unavailable");
-        },
-      }),
-    },
+    value: { requestAdapter: async () => ({ info }) },
   });
 }
 
@@ -178,20 +169,39 @@ for (const info of [
   { architecture: "llvmpipe" },
   { device: "lavapipe" },
   { description: "Software Rasterizer" },
-  { vendor: "AMD", description: "Radeon" },
 ]) {
-  test(`adapter attempts WebGPU and reports software before WASM fallback: ${JSON.stringify(info)}`, async () => {
-    const {
-      result,
-      error,
-      requests,
-      messages,
-      redemptionCookie,
-      cookies,
-      rootCookies,
-    } = await solve(22, async (page) => {
+  test(`hardware probe rejects software adapter ${JSON.stringify(info)}`, async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin);
       await page.evaluate(installAdapter, info);
-      assert.equal(await hasWebGPU(page), true);
+      assert.equal(await hasHardwareWebGPU(page), false);
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+test("hardware probe accepts a hardware adapter", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(origin);
+    await page.evaluate(installAdapter, {
+      vendor: "AMD",
+      description: "Radeon",
+    });
+    assert.equal(await hasHardwareWebGPU(page), true);
+  } finally {
+    await page.close();
+  }
+});
+
+test("software WebGPU adapter falls back to WASM above the GPU threshold", async () => {
+  const info = { description: "SwiftShader Device" };
+  const { result, error, requests, messages } = await solve(
+    22,
+    async (page) => {
+      await page.evaluate(installAdapter, info);
       await page.route("**/js/worker/webgpu.mjs?*", async (route) => {
         const worker = await readFile(
           "web/static/js/worker/webgpu.mjs",
@@ -202,97 +212,27 @@ for (const info of [
           body: `(${installAdapter.toString()})(${JSON.stringify(info)});\n${worker}`,
         });
       });
-    });
-    assert.ok(result, error);
-    assert.equal(result.hash, expectedDigest(result.nonce));
-    assert.ok(messages.includes("test: requestDevice called"));
-    assert.ok(requests.some((name) => name.endsWith("worker/wasm.mjs")));
-    if (info.vendor === "AMD") {
-      assert.equal(redemptionCookie, "");
-    } else {
-      assert.equal(redemptionCookie, `${softwareCookie}=${"00".repeat(64)}`);
-      const cookie = cookies.find((cookie) => cookie.name === softwareCookie);
-      assert.equal(cookie.path, redemptionPath);
-      assert.equal(cookie.httpOnly, false);
-      assert.equal(cookie.sameSite, "Lax");
-      assert.ok(!rootCookies.some((cookie) => cookie.name === softwareCookie));
-    }
-  });
-}
-
-test("software WebGPU worker searches and returns a verified proof", async () => {
-  const softwareBrowser = await chromium.launch({
-    ...(process.env.CHROME_PATH
-      ? { executablePath: process.env.CHROME_PATH }
-      : {}),
-    args: ["--enable-unsafe-webgpu", "--use-angle=swiftshader"],
-  });
-  try {
-    const page = await softwareBrowser.newPage();
-    await page.goto(origin);
-    const result = await page.evaluate(async () => {
-      const base = "/prefix/.within.website/x/cmd/anubis/static/";
-      const module = await WebAssembly.compileStreaming(
-        fetch(base + "wasm/simd128/sha256.wasm"),
-      );
-      const code = await (await fetch(base + "wgpu/sha256.wgsl")).text();
-      const worker = new Worker(base + "js/worker/webgpu.mjs");
-      let software = false;
-      try {
-        return await new Promise((resolve, reject) => {
-          const timeout = setTimeout(
-            () => reject(new Error("software GPU timed out")),
-            30000,
-          );
-          worker.onerror = (event) => {
-            clearTimeout(timeout);
-            reject(new Error(event.message));
-          };
-          worker.onmessage = ({ data }) => {
-            if (data?.software) {
-              software = true;
-              return;
-            }
-            if (data?.demote) {
-              clearTimeout(timeout);
-              reject(new Error(data.demote));
-              return;
-            }
-            if (data?.hash) {
-              clearTimeout(timeout);
-              resolve({ ...data, software });
-            }
-          };
-          worker.postMessage({
-            data: "00".repeat(64),
-            difficulty: 8,
-            module,
-            code,
-          });
-        });
-      } finally {
-        worker.terminate();
-      }
-    });
-    assert.equal(result.software, true);
-    assert.equal(result.hash, expectedDigest(result.nonce));
-    assert.ok(result.hash.startsWith("00"));
-  } finally {
-    await softwareBrowser.close();
-  }
+    },
+  );
+  assert.ok(result, error);
+  assert.equal(result.hash, expectedDigest(result.nonce));
+  assert.ok(requests.some((name) => name.endsWith("worker/wasm.mjs")));
+  assert.ok(
+    messages.some((message) => message.includes("software WebGPU adapter")),
+  );
 });
 
-test("uses WebGPU above its threshold when the browser has an adapter", async (t) => {
+test("uses WebGPU above its threshold when the browser has a hardware adapter", async (t) => {
   const probe = await browser.newPage();
   let supported;
   try {
     await probe.goto(origin);
-    supported = await hasWebGPU(probe);
+    supported = await hasHardwareWebGPU(probe);
   } finally {
     await probe.close();
   }
   if (!supported) {
-    t.skip("no WebGPU adapter");
+    t.skip("no hardware WebGPU adapter");
     return;
   }
 

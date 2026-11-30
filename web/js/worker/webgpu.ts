@@ -78,7 +78,8 @@ addEventListener("message", async (event: MessageEvent<GpuArgs>) => {
       return demote("no WebGPU adapter");
     }
 
-    // Report software rendering to the page while continuing GPU work.
+    // Software adapters are slower than the WASM kernels; the GPU only earns its
+    // shader compilation when there is real hardware behind it.
     const info = adapter.info ?? {};
     const label = [
       info.vendor,
@@ -93,7 +94,7 @@ addEventListener("message", async (event: MessageEvent<GpuArgs>) => {
       info.isFallbackAdapter === true ||
       /swiftshader|llvmpipe|lavapipe|software rasterizer/.test(label)
     ) {
-      postMessage({ software: true });
+      return demote("software WebGPU adapter");
     }
 
     const device = await adapter.requestDevice();

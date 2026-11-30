@@ -107,14 +107,6 @@ const processGPU = async (
           progressCallback?.(payload);
           return;
         }
-        if (payload?.software === true) {
-          // Bind the marker to this challenge so stale cookies cannot reject
-          // a later challenge. Keep it when GPU work falls back to WASM.
-          const path = `${basePrefix}/.within.website/x/cmd/anubis/api/pass-challenge`;
-          const secure = location.protocol === "https:" ? "; Secure" : "";
-          document.cookie = `techaro.lol-anubis-webgpu-software=${encodeURIComponent(data)}; Path=${path}; SameSite=Lax${secure}`;
-          return;
-        }
         if (payload?.demote) {
           console.warn(`anubis: WebGPU SHA-256 demoted: ${payload.demote}`);
           finish(() => resolve(null));
