@@ -217,12 +217,13 @@ type ChallengeRules struct {
 }
 
 var (
-	ErrChallengeDifficultyTooLow  = errors.New("config.ChallengeRules: difficulty is too low (must be >= 0)")
-	ErrChallengeDifficultyTooHigh = errors.New("config.ChallengeRules: difficulty is too high (must be <= 64)")
-	ErrChallengeMustHaveAlgorithm = errors.New("config.ChallengeRules: must have algorithm name set")
-	ErrChallengeExtensionUnknown  = errors.New("config.ChallengeRules: unknown challenge extension")
-	ErrChallengeExtensionEmpty    = errors.New("config.ChallengeRules: extension name must not be empty")
-	ErrChallengeExtensionRepeated = errors.New("config.ChallengeRules: extension name was repeated")
+	ErrChallengeDifficultyTooLow     = errors.New("config.ChallengeRules: difficulty is too low (must be >= 0)")
+	ErrChallengeDifficultyTooHigh    = errors.New("config.ChallengeRules: difficulty is too high (must be <= 64)")
+	ErrChallengeHashWXZeroDifficulty = errors.New("config.ChallengeRules: hashwx difficulty must be >= 1")
+	ErrChallengeMustHaveAlgorithm    = errors.New("config.ChallengeRules: must have algorithm name set")
+	ErrChallengeExtensionUnknown     = errors.New("config.ChallengeRules: unknown challenge extension")
+	ErrChallengeExtensionEmpty       = errors.New("config.ChallengeRules: extension name must not be empty")
+	ErrChallengeExtensionRepeated    = errors.New("config.ChallengeRules: extension name was repeated")
 )
 
 func (cr ChallengeRules) Valid() error {
@@ -238,6 +239,13 @@ func (cr ChallengeRules) Valid() error {
 
 	if cr.Difficulty > 64 {
 		errs = append(errs, fmt.Errorf("%w, got: %d", ErrChallengeDifficultyTooHigh, cr.Difficulty))
+	}
+
+	// HashWX hashes are eight bytes and the solver checks them bit by bit, so a
+	// zero-bit challenge has no defined success condition. Reject it here rather
+	// than serving a page the browser and verifier both refuse to solve.
+	if cr.Algorithm == "hashwx" && cr.Difficulty == 0 {
+		errs = append(errs, fmt.Errorf("%w, got: %d", ErrChallengeHashWXZeroDifficulty, cr.Difficulty))
 	}
 
 	if len(cr.Extensions) != 0 {
