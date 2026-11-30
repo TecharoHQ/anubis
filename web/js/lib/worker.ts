@@ -187,6 +187,7 @@ const raceWorkers = (
 ): Promise<ProcessResult> => {
   return new Promise((resolve, reject) => {
     let workers: Worker[] = [];
+    const failedWorkers = new Set<Worker>();
     let settled = false;
     let deadWorkers = 0;
     // XXX(Xe): sentinel for workers, if this is not set then a CSP refused
@@ -203,7 +204,10 @@ const raceWorkers = (
       workers.forEach((w) => {
         w.onmessage = null;
         w.onerror = null;
-        if (stopWorker) stopWorker(w);
+        // A worker that already failed before running cannot answer the
+        // cooperative "stop" message. Terminate it now instead of waiting out
+        // the shutdown timeout before the replacement workers start.
+        if (stopWorker && !failedWorkers.has(w)) stopWorker(w);
         else w.terminate();
       });
       workers = [];
@@ -229,6 +233,7 @@ const raceWorkers = (
 
     const startWorkers = () => {
       deadWorkers = 0;
+      failedWorkers.clear();
 
       for (let i = 0; i < threads; i++) {
         let worker: Worker;
@@ -274,6 +279,7 @@ const raceWorkers = (
         };
 
         const workerDied = (event: unknown) => {
+          failedWorkers.add(worker);
           // XXX(Xe): Workers should generally be inerrant. If any of them has
           // died before producing any output then they have never ran because
           // the browser explicitly rejected the worker script due to an overly
@@ -293,6 +299,11 @@ const raceWorkers = (
             console.warn(
               "anubis: proof of work workers died without running, respawning them",
             );
+            // No worker has produced output, so none is known to be executing
+            // WASM. The whole batch is being replaced; terminate it now rather
+            // than waiting for cooperative stops that CSP-blocked workers
+            // cannot acknowledge.
+            workers.forEach((w) => failedWorkers.add(w));
             stopWorkers();
             startWorkers();
             return;
