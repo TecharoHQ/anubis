@@ -42,6 +42,7 @@ PrebuiltGlobs=(
 	web/static/wasm/simd128/*.wasm
 	web/static/wasm/baseline/*.wasm
 	web/static/wasm/mvp/*.wasm
+	web/static/hashwx/*
 	web/js/gen/wasm2js/*.wasm.js
 )
 shopt -s nullglob

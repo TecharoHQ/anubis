@@ -1,0 +1,32 @@
+name: HashWX checks
+description: Verify HashWX and exercise its benchmarks without timing thresholds
+runs:
+  using: composite
+  steps:
+    - name: Test HashWX and strict MVP compatibility
+      shell: bash
+      env:
+        CGO_ENABLED: "0"
+      run: go test ./wasm ./lib/challenge/wasm -run '^TestHashWX' -count=1 -v
+
+    - name: Test benchmark calculations
+      shell: bash
+      run: npm run test:hashwx-benchmark
+
+    - name: Exercise browser benchmarks
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/hashwx-ci"
+        npm run bench:hashwx -- \
+          --samples 2 --warmup 0 --validation-samples 1 \
+          --sha-bits 16 --hashwx-bits 10 \
+          --fallback-sha-bits 16 --fallback-hashwx-bits 8 \
+          --output "$RUNNER_TEMP/hashwx-ci/browser-smoke.json"
+
+    - name: Exercise server verification benchmarks
+      shell: bash
+      env:
+        CGO_ENABLED: "0"
+      run: |
+        go test ./wasm -run '^$' -bench '^BenchmarkHashWXAndSHA256Verify$' \
+          -benchtime=100ms -count=1 | tee "$RUNNER_TEMP/hashwx-ci/server-smoke.txt"
