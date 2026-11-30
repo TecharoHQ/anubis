@@ -51,6 +51,19 @@ type Runner struct {
 	r     wazero.Runtime
 	code  wazero.CompiledModule
 	fname string
+	pool  chan *runnerInstance
+}
+
+// runnerInstance is a reusable validation-only wasm instance. The solver path
+// still gets a fresh named module per run; validation only writes the proof and
+// calls anubis_validate, so its linear memory can be reused across proofs.
+type runnerInstance struct {
+	mod                  api.Module
+	dataPtr              api.Function
+	setDataLength        api.Function
+	validate             api.Function
+	verificationHashPtr  api.Function
+	verificationHashSize api.Function
 }
 
 func NewRunner(ctx context.Context, fname string, fin io.ReadCloser) (*Runner, error) {
@@ -81,9 +94,45 @@ func NewRunner(ctx context.Context, fname string, fin io.ReadCloser) (*Runner, e
 		r:     r,
 		code:  code,
 		fname: fname,
+		pool:  make(chan *runnerInstance, cap(verificationSlots)),
 	}
 
 	return result, nil
+}
+
+func (r *Runner) acquireInstance(ctx context.Context) (*runnerInstance, error) {
+	select {
+	case inst := <-r.pool:
+		return inst, nil
+	default:
+	}
+	mod, err := r.r.InstantiateModule(ctx, r.code, wazero.NewModuleConfig().WithName(""))
+	if err != nil {
+		return nil, fmt.Errorf("can't instantiate module: %w", err)
+	}
+	if err := r.checkExports(mod); err != nil {
+		_ = mod.Close(ctx)
+		return nil, err
+	}
+	return &runnerInstance{
+		mod:                  mod,
+		dataPtr:              mod.ExportedFunction("data_ptr"),
+		setDataLength:        mod.ExportedFunction("set_data_length"),
+		validate:             mod.ExportedFunction("anubis_validate"),
+		verificationHashPtr:  mod.ExportedFunction("verification_hash_ptr"),
+		verificationHashSize: mod.ExportedFunction("verification_hash_size"),
+	}, nil
+}
+
+func (r *Runner) releaseInstance(inst *runnerInstance) {
+	if inst == nil {
+		return
+	}
+	select {
+	case r.pool <- inst:
+	default:
+		_ = inst.mod.Close(context.Background())
+	}
 }
 
 func (r *Runner) checkExports(module api.Module) error {
@@ -269,32 +318,51 @@ func (r *Runner) Run(ctx context.Context, data []byte, difficulty, initialNonce,
 	return nonce, hash, nil
 }
 
-func (r *Runner) verify(ctx context.Context, data, verify []byte, nonce, difficulty uint32) (bool, api.Module, error) {
-	// Verify permits multiple in-flight calls, so each transient module must be anonymous.
-	// wazero rejects a second live module registered under the same non-empty name.
-	mod, err := r.r.InstantiateModule(ctx, r.code, wazero.NewModuleConfig().WithName(""))
+func (r *Runner) verifyInstance(ctx context.Context, inst *runnerInstance, data, verify []byte, nonce, difficulty uint32) (bool, error) {
+	if len(data) == 0 {
+		return false, ErrNotEnoughData
+	}
+	if len(data) > 4096 {
+		return false, ErrTooMuchData
+	}
+	values, err := inst.dataPtr.Call(ctx)
 	if err != nil {
-		return false, nil, fmt.Errorf("can't instantiate module: %w", err)
+		return false, fmt.Errorf("can't get data pointer: %w", err)
 	}
-
-	if err := r.checkExports(mod); err != nil {
-		return false, mod, err
+	if len(values) == 0 {
+		return false, errors.New("can't get data pointer: no result")
 	}
-
-	if err := r.writeData(ctx, mod, data); err != nil {
-		return false, mod, err
+	if !inst.mod.Memory().Write(uint32(values[0]), data) {
+		return false, errors.New("[unexpected] can't write memory, is data out of range??")
 	}
-
-	if err := r.writeVerification(ctx, mod, verify); err != nil {
-		return false, mod, err
+	if _, err := inst.setDataLength.Call(ctx, uint64(len(data))); err != nil {
+		return false, fmt.Errorf("can't set data length: %w", err)
 	}
-
-	ok, err := r.anubisValidate(ctx, mod, nonce, difficulty)
+	values, err = inst.verificationHashSize.Call(ctx)
 	if err != nil {
-		return false, mod, fmt.Errorf("can't validate hash %x from challenge %x, nonce %d and difficulty %d: %w", verify, data, nonce, difficulty, err)
+		return false, fmt.Errorf("can't get verification hash size: %w", err)
 	}
-
-	return ok, mod, nil
+	if len(values) == 0 {
+		return false, errors.New("can't get verification hash size: no result")
+	}
+	if uint32(len(verify)) != uint32(values[0]) {
+		return false, fmt.Errorf("got %d bytes for verification hash, want %d", len(verify), values[0])
+	}
+	values, err = inst.verificationHashPtr.Call(ctx)
+	if err != nil {
+		return false, fmt.Errorf("can't get verification hash pointer: %w", err)
+	}
+	if len(values) == 0 {
+		return false, errors.New("can't get verification hash pointer: no result")
+	}
+	if !inst.mod.Memory().Write(uint32(values[0]), verify) {
+		return false, errors.New("[unexpected] can't write memory, is verification hash out of range??")
+	}
+	values, err = inst.validate.Call(ctx, uint64(nonce), uint64(difficulty))
+	if err != nil {
+		return false, fmt.Errorf("can't validate hash %x from challenge %x, nonce %d and difficulty %d: %w", verify, data, nonce, difficulty, err)
+	}
+	return len(values) != 0 && values[0] == 1, nil
 }
 
 func (r *Runner) Verify(ctx context.Context, data, verify []byte, nonce, difficulty uint32) (bool, error) {
@@ -304,11 +372,15 @@ func (r *Runner) Verify(ctx context.Context, data, verify []byte, nonce, difficu
 	}
 	defer release()
 	t0 := time.Now()
-	ok, mod, err := r.verify(ctx, data, verify, nonce, difficulty)
-	if mod != nil {
-		if err := mod.Close(ctx); err != nil {
-			return false, fmt.Errorf("can't close wasm module: %w", err)
-		}
+	inst, err := r.acquireInstance(ctx)
+	if err != nil {
+		return false, err
+	}
+	ok, err := r.verifyInstance(ctx, inst, data, verify, nonce, difficulty)
+	if err != nil {
+		_ = inst.mod.Close(ctx)
+	} else {
+		r.releaseInstance(inst)
 	}
 	validationTime.WithLabelValues(r.fname).Observe(float64(time.Since(t0)))
 	validationCount.WithLabelValues(r.fname, strconv.FormatBool(ok)).Inc()
