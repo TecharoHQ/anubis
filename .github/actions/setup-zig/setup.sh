@@ -22,11 +22,8 @@ case "$(uname -s)/$(uname -m)" in
 esac
 archive="${RUNNER_TEMP}/zig-${target}-${version}.tar.xz"
 curl --fail --location --retry 3 "https://ziglang.org/download/${version}/zig-${target}-${version}.tar.xz" -o "$archive"
-if command -v sha256sum >/dev/null 2>&1; then
-  echo "$checksum  $archive" | sha256sum -c
-else
-  echo "$checksum  $archive" | shasum -a 256 -c
-fi
+zig_setup_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+node "$zig_setup_dir/verify.mjs" "$archive" "$checksum"
 destination="${RUNNER_TEMP}/zig-${target}-${version}"
 mkdir -p "$destination"
 tar -xJf "$archive" --strip-components=1 -C "$destination"
