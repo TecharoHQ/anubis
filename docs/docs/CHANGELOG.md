@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 <!-- This changes the project to: -->
-- Reuse initialized WebAssembly validation instances between proofs. This removes the per-verification module instantiation cost and its multi-megabyte allocation for the `sha256` and `hashx` challenges.
+- Reuse initialized WebAssembly validation instances between proofs. This removes the per-verification module instantiation cost and its multi-megabyte allocation for the `sha256`, `hashx` and `argon2id` challenges.
 - Add Pawb Social LLC to the README and documentation Gold Tier sponsors and add a repository skill for sponsor logo submissions.
 - Add Slovak (sk) localization.
 
