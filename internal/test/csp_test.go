@@ -57,6 +57,7 @@ func TestPlaywrightBlobWorkerBlockedByCSP(t *testing.T) {
 		{name: "fast", policyFname: ""},
 		{name: "sha256", policyFname: "testdata/wasm-sha256.yaml"},
 		{name: "hashx", policyFname: "testdata/wasm-hashx.yaml"},
+		{name: "hashwx", policyFname: "testdata/wasm-hashwx.yaml"},
 		{name: "argon2id", policyFname: "testdata/wasm-argon2id.yaml"},
 	} {
 		t.Run(cs.name, func(t *testing.T) {
@@ -92,7 +93,7 @@ func TestPlaywrightWASMAlgorithms(t *testing.T) {
 
 	pw := setupPlaywright(t)
 
-	for _, algorithm := range []string{"sha256", "hashx", "argon2id"} {
+	for _, algorithm := range []string{"sha256", "hashx", "hashwx", "argon2id"} {
 		t.Run(algorithm, func(t *testing.T) {
 			anubisURL := spawnAnubisWithPolicy(t, "testdata/wasm-"+algorithm+".yaml", "", "")
 
@@ -107,7 +108,7 @@ func TestPlaywrightWASMAlgorithms(t *testing.T) {
 
 // mustSolveChallenge drives a browser through whatever challenge the server at
 // anubisURL issues and fails the test unless the browser lands on the target.
-func mustSolveChallenge(t *testing.T, typ playwright.BrowserType, anubisURL string) {
+func mustSolveChallenge(t *testing.T, typ playwright.BrowserType, anubisURL string, initScripts ...string) {
 	t.Helper()
 
 	browser, err := typ.Connect(buildBrowserConnect(typ.Name()))
@@ -127,6 +128,12 @@ func mustSolveChallenge(t *testing.T, typ playwright.BrowserType, anubisURL stri
 		t.Fatalf("could not create context: %v", err)
 	}
 	defer ctx.Close()
+
+	for _, script := range initScripts {
+		if err := ctx.AddInitScript(playwright.Script{Content: playwright.String(script)}); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	page, err := ctx.NewPage()
 	if err != nil {
@@ -232,4 +239,18 @@ func spawnAnubisWithPolicy(t *testing.T, policyFname, basePrefix, csp string) st
 	})
 
 	return ts.URL
+}
+
+func TestPlaywrightHashWXWithoutWASM(t *testing.T) {
+	if os.Getenv("DONT_USE_NETWORK") != "" || os.Getenv("SKIP_INTEGRATION") != "" {
+		t.Skip("browser integration disabled")
+	}
+	startPlaywright(t)
+	pw := setupPlaywright(t)
+	anubisURL := spawnAnubisWithPolicy(t, "testdata/wasm-hashwx.yaml", "", "")
+	for _, typ := range []playwright.BrowserType{pw.Chromium, pw.Firefox, pw.WebKit} {
+		t.Run(typ.Name(), func(t *testing.T) {
+			mustSolveChallenge(t, typ, anubisURL, "window.WebAssembly = undefined; window.BigInt = undefined;")
+		})
+	}
 }

@@ -49,7 +49,11 @@ for file in js/*.ts js/worker/*.ts; do
 
 	mkdir -p "$(dirname "$out")"
 
-	esbuild "$file" --sourcemap --bundle --minify --target=chrome66 --outfile="$out" --banner:js="$LICENSE"
+	license_banner="$LICENSE"
+	if [ "$file" = js/worker/hashwx.ts ]; then
+		license_banner+=$'\n/*! HashWX copyright 2020-2026 tevador <tevador@gmail.com>; LGPL-3.0-or-later. License: ../../hashwx/LICENSE; GPL: ../../hashwx/COPYING. Source: https://github.com/tevador/hashwx/tree/74b567a31276a4c5d7cb232a5b7639467f49f961 ; integration source: https://github.com/TecharoHQ/anubis/tree/main/wasm/hashwx */'
+	fi
+	esbuild "$file" --sourcemap --bundle --minify --target=chrome66 --outfile="$out" --banner:js="$license_banner"
 	gzip -f -k -n "$out"
 	zstd -f -k --ultra -22 "$out"
 	brotli -fZk "$out"

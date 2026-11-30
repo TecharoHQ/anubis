@@ -19,7 +19,7 @@ export interface ProcessResult {
   // workers do. Nothing reads it, so it's optional rather than a lie.
   data?: string;
   difficulty: number;
-  nonce: number;
+  nonce: number | string;
 }
 
 export interface WorkerArgs {
@@ -156,6 +156,7 @@ export interface RunWorkersOptions {
   threads: number;
   signal: AbortSignal | null;
   progressCallback?: ProgressCallback;
+  stopWorker?: (worker: Worker) => void;
 }
 
 /**
@@ -182,7 +183,7 @@ export const runWorkers = async (
 
 const raceWorkers = (
   spawner: WorkerSpawner,
-  { message, threads, signal, progressCallback }: RunWorkersOptions,
+  { message, threads, signal, progressCallback, stopWorker }: RunWorkersOptions,
 ): Promise<ProcessResult> => {
   return new Promise((resolve, reject) => {
     let workers: Worker[] = [];
@@ -202,7 +203,8 @@ const raceWorkers = (
       workers.forEach((w) => {
         w.onmessage = null;
         w.onerror = null;
-        w.terminate();
+        if (stopWorker) stopWorker(w);
+        else w.terminate();
       });
       workers = [];
     };

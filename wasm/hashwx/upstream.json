@@ -1,0 +1,21 @@
+{
+  "repository": "https://github.com/tevador/hashwx",
+  "commit": "74b567a31276a4c5d7cb232a5b7639467f49f961",
+  "files": {
+    "include/hashwx.h": "69fa196e94264685c7004e1cc343778cde8fbb8970c38b802a2862d0c588cfd1",
+    "src/compiler.h": "5379e6b7f29f844e4aa2d866aa09da2c8b5157d25b82eb12cddb58bd4f30131e",
+    "src/compiler.c": "e29601cadc4062b1c7aaece06dba5e6ef89c919c36591c7a9667d8f767154712",
+    "src/compiler_wasm.c": "eff94ae54a1e73b3fb8fcc67eaacab389573148aaa6494c49a6f50332a43e8da",
+    "src/context.h": "04809207193d97d5f0e0b1ad88d8b0808d1508e09293cc6b7b750587b06a6c03",
+    "src/context.c": "30843b6605318907aaba1075bbe4f8b37507f951b7049d135fe689fdb261b314",
+    "src/hashwx.c": "2e4c88e3f380c9afab841fedb6f9f03e236ef3136cb01518966825a83434b7a7",
+    "src/program.h": "d095c66ee577a56823f8c02746d07a703fd7e03ddb53c21d39e369f9a55f18d2",
+    "src/program.c": "e254b51880074f834cb1298c65f55e4d20b5eddac5925cfbfc65d76c3b5ff0f6",
+    "src/program_exec.c": "d895462271c6abd404179ca624a3dd90ae4ee229354b1510cdeca9b5b3b4575b",
+    "src/platform.h": "e02565d4387a9274f1cc6c821ce8079ac076cac93e0b3b0fbf93b161f7f4da9e",
+    "src/siphash_rng.h": "a01000fd6f734714699217240dec41fa196511a6cede2ac5aaddbde26aca3cb4",
+    "src/siphash_rng.c": "26b2a78d7429da4e7f6cfecc82d24f06590c91a8a6046a152627b2c583516d28",
+    "LICENSE": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+    "src/instruction.h": "1f44cc8370a5e81ac617f571616c5b86cc8c397061273cc8352b88fdb3865b0f"
+  }
+}

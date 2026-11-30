@@ -20,6 +20,7 @@ func TestChallengePagesHaveScriptWatchdog(t *testing.T) {
 		"argon2id":    true,
 		"fast":        true,
 		"hashx":       true,
+		"hashwx":      true,
 		"metarefresh": false,
 		"preact":      false,
 		"sha256":      true,

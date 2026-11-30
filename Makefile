@@ -15,6 +15,7 @@ assets: deps
 	$(GO) generate ./...
 	bash ./wasm/scripts/build_wasm.sh
 	bash ./wasm/scripts/build_wasm2js.sh
+	bash ./wasm/scripts/build_hashwx.sh
 	./web/build.sh
 	./xess/build.sh
 
