@@ -91,7 +91,7 @@ var (
 	thothToken           = flag.String("thoth-token", "", "deprecated: Thoth support was removed, use the geoip block in the policy file")
 	jwtRestrictionHeader = flag.String("jwt-restriction-header", "X-Real-IP", "If set, the JWT is only valid if the current value of this header matched the value when the JWT was created")
 
-	preserveRefererQueryParam = flag.Bool("preserve-referer-query-param", false, "if true, appends the original external Referer host as utm_source/utm_medium query parameters to the post-challenge redirect URL, for analytics tools that rely on document.referrer or UTM tags instead of the HTTP Referer header. See https://github.com/TecharoHQ/anubis/issues/1596")
+	preserveRefererQueryParam = flag.Bool("preserve-referer-query-param", false, "if true, appends the original external Referer host as utm_source/utm_medium query parameters to the post-challenge redirect URL, for analytics tools that rely on document.referrer or UTM tags instead of the HTTP Referer header. Well-known search engines are tagged as <engine> / organic. See https://github.com/TecharoHQ/anubis/issues/1596")
 )
 
 func keyFromHex(value string) (ed25519.PrivateKey, error) {
@@ -107,8 +107,68 @@ func keyFromHex(value string) (ed25519.PrivateKey, error) {
 	return ed25519.NewKeyFromSeed(keyBytes), nil
 }
 
+// healthCheckMetricsConfig mirrors run(): the policy file's metrics block wins over flags.
+func healthCheckMetricsConfig() (*config.Metrics, error) {
+	flagCfg := &config.Metrics{Bind: *metricsBind, Network: *metricsBindNetwork}
+
+	if *policyFname == "" {
+		return flagCfg, nil
+	}
+
+	fin, err := os.Open(*policyFname)
+	if err != nil {
+		return nil, fmt.Errorf("can't open policy file %s: %w", *policyFname, err)
+	}
+	defer fin.Close() //nolint:errcheck
+
+	cfg, err := config.Load(fin, *policyFname)
+	if err != nil {
+		return nil, err
+	}
+
+	if cfg.Metrics != nil {
+		return cfg.Metrics, nil
+	}
+
+	return flagCfg, nil
+}
+
 func doHealthCheck() error {
-	resp, err := http.Get("http://localhost" + *metricsBind + "/healthz")
+	cfg, err := healthCheckMetricsConfig()
+	if err != nil {
+		return err
+	}
+
+	return checkHealth(cfg)
+}
+
+func checkHealth(cfg *config.Metrics) error {
+	network, address, err := internal.ResolveBind(cfg.Network, cfg.Bind)
+	if err != nil {
+		return fmt.Errorf("can't resolve metrics bind: %w", err)
+	}
+
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				var d net.Dialer
+				return d.DialContext(ctx, network, address)
+			},
+		},
+	}
+
+	// The host is ignored by DialContext; it only fills the Host header.
+	req, err := http.NewRequest(http.MethodGet, "http://localhost/healthz", nil)
+	if err != nil {
+		return err
+	}
+
+	if cfg.BasicAuth != nil {
+		req.SetBasicAuth(cfg.BasicAuth.Username, cfg.BasicAuth.Password)
+	}
+
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("failed to fetch metrics: %w", err)
 	}

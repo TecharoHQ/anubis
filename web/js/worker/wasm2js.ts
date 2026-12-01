@@ -1,6 +1,7 @@
 import * as argon2id from "../gen/wasm2js/argon2id.wasm.js";
 import * as hashx from "../gen/wasm2js/hashx.wasm.js";
 import * as sha256 from "../gen/wasm2js/sha256.wasm.js";
+import { setProgressReporting } from "@lib/wasm2js-progress";
 
 import {
   Wasm2JSArgs,
@@ -19,6 +20,7 @@ addEventListener("message", async (event: MessageEvent<Wasm2JSArgs>) => {
   try {
     const { data, difficulty, threads, algorithm } = event.data;
     let { nonce } = event.data;
+    setProgressReporting(nonce === 0);
 
     const obj = algorithms[algorithm];
     if (obj == undefined) {

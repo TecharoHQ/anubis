@@ -13,6 +13,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- This changes the project to: -->
 
+- Add Pawb Social LLC to the README and documentation Gold Tier sponsors and add a repository skill for sponsor logo submissions.
+- Add Slovak (sk) localization.
+
+### Performance
+
+- Add a third WASM compilation tier: `mvp` that contains WebAssembly MVP only semantics. These modules sacrifice all possible performance gains for compatibility. Fixes [#2126](https://github.com/TecharoHQ/anubis/issues/2126).
+- When using the wasm `sha256` challenge, Anubis now attempts to solve 4 challenges at once using the [`simd128` extension](https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/SIMD). In naive testing, this makes my hardware solve challenges twice to 3x as fast.
+
+### Fixed
+
+- Adds Max-Age expiry to the client's cookie to prevent clients with a skewed clock (being ahead) to immediately expire cookies when the TTL is shorter than the time skew.
+- Reject non-finite (`NaN`, `Inf`), negative, and excessively large `elapsedTime` values during proof-of-work and WebAssembly challenge validation so client-controlled inputs cannot poison the `anubis_time_taken` Prometheus histogram.
+- With `--preserve-referer-query-param`, visits from Google, Bing, DuckDuckGo, Yahoo and Ecosia are now tagged as `<engine> / organic`: `utm_source` is set to the engine name (except for Ecosia, whose source is set to `ecosia.org`, matching Google Analytics) and `utm_medium` is set to `organic` instead of `referral`.
+- Anubis now also leaves the post-challenge redirect URL alone when it contains `gbraid` or `wbraid`, in addition to other parameters that carry campaign or referrer attribution.
+- The wasm2js flow now properly updates the progress bar.
 - Log the Open Graph settings in effect at startup instead of the command-line flag values.
 
 ### Security
@@ -25,6 +40,10 @@ Bump [golang.org/x/net](https://pkg.go.dev/golang.org/x/net) to [v0.62.0](https:
 - [CVE-2026-78661](https://github.com/golang/go/issues/82224): quadratic text-node coalescing during HTML parsing.
 
 Note that from the Anubis threat model, this is not seen as particularly problematic because Anubis assumes that the backend is trusted or at least that it's notably difficult for a threat actor to cause the OpenGraph parser to fail in this particular manner. Additionally, this requires an administrator to explicitly enable OpenGraph support, so it is additionally seen as not particularly problematic.
+
+### Fixed
+
+- Fix `anubis --healthcheck` when the metrics server is bound to a unix socket or to a `host:port` address ([#2003](https://github.com/TecharoHQ/anubis/issues/2003)). The health check now dials the configured metrics network and address, honors the `metrics` block of the policy file (which takes precedence over `METRICS_BIND`, matching the server), and sends metrics basic auth credentials when configured.
 
 ## v1.28.2: Wuk Lamat Echo 2
 
