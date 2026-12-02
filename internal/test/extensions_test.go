@@ -42,7 +42,7 @@ func TestPlaywrightMetarefreshExtensionWait(t *testing.T) {
 	startPlaywright(t)
 	pw := setupPlaywright(t)
 	t.Cleanup(func() { _ = pw.Stop() })
-	policyName := browserExtensionPolicy(t, []string{"css-image"})
+	policyName := browserExtensionPolicy(t, []string{"css-image", "image-answer"})
 	policy, err := os.ReadFile(policyName)
 	if err != nil {
 		t.Fatal(err)
@@ -100,13 +100,14 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 	t.Cleanup(func() { _ = pw.Stop() })
 	previousPrefix := anubis.BasePrefix
 	t.Cleanup(func() { anubis.BasePrefix = previousPrefix })
-	all := []string{"css-image"}
+	all := []string{"css-image", "image-answer"}
 	for _, tc := range []struct {
 		name       string
 		extensions []string
 		prefix     string
 	}{
 		{name: "css-image", extensions: []string{"css-image"}},
+		{name: "image-answer", extensions: []string{"image-answer"}},
 		{name: "combined", extensions: all},
 		{name: "with-css-load", extensions: append(append([]string{}, all...), "css-load")},
 		{name: "base-prefix", extensions: all, prefix: "/extension-test"},
@@ -129,7 +130,11 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 	}{
 		{name: "blocked-css", pattern: "**/ext/css-image/**/style.css"},
 		{name: "blocked-css-image", pattern: "**/static/img/css-image/**"},
+		{name: "blocked-answer-image", pattern: "**/static/img/image-answer/**"},
 		{name: "invalid-css-image", pattern: "**/static/img/css-image/**", badImage: true},
+		{name: "invalid-answer-image", pattern: "**/static/img/image-answer/**", badImage: true},
+		{name: "blocked-canvas", init: `CanvasRenderingContext2D.prototype.getImageData = function () { throw new Error("canvas blocked"); };`},
+		{name: "modified-canvas", init: `const read = CanvasRenderingContext2D.prototype.getImageData; CanvasRenderingContext2D.prototype.getImageData = function (...args) { const image = read.apply(this, args); image.data[0] = 127; return image; };`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			serverURL := spawnAnubisWithPolicy(t, browserExtensionPolicy(t, all), "", "")
