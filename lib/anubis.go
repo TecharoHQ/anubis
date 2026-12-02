@@ -50,6 +50,7 @@ import (
 	// extension implementations
 	_ "github.com/TecharoHQ/anubis/lib/challenge/extension/css-image"
 	_ "github.com/TecharoHQ/anubis/lib/challenge/extension/css-load"
+	_ "github.com/TecharoHQ/anubis/lib/challenge/extension/image-answer"
 )
 
 type contextKey int
