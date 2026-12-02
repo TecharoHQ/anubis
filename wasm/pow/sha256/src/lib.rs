@@ -1,4 +1,5 @@
-use anubis::{DATA_BUFFER, DATA_LENGTH, update_nonce};
+use anubis::{DATA_BUFFER, DATA_LENGTH, encode_nonce, update_nonce};
+use anubis_pow::Comparison;
 use sha2::{Digest, Sha256};
 use std::sync::{LazyLock, Mutex};
 
@@ -10,40 +11,6 @@ mod simd;
 pub static RESULT_HASH: LazyLock<Mutex<[u8; 32]>> = LazyLock::new(|| Mutex::new([0; 32]));
 
 pub static VERIFICATION_HASH: LazyLock<Mutex<[u8; 32]>> = LazyLock::new(|| Mutex::new([0; 32]));
-
-/// Core validation function. Compare each bit in the hash by progressively masking bits until
-/// some are found to not be matching.
-///
-/// There are probably more clever ways to do this, likely involving lookup tables or something
-/// really fun like that. However in my testing this lets us get up to 200 kilohashes per second
-/// on my Ryzen 7950x3D, up from about 50 kilohashes per second in JavaScript.
-fn validate(hash: &[u8], difficulty: u32) -> bool {
-    let mut remaining = difficulty;
-    for &byte in hash {
-        // If we're out of bits to check, exit. This is all good.
-        if remaining == 0 {
-            break;
-        }
-
-        // If there are more than 8 bits remaining, the entire byte should be a
-        // zero. This fast-path compares the byte to 0 and if it matches, subtract
-        // 8 bits.
-        if remaining >= 8 {
-            if byte != 0 {
-                return false;
-            }
-            remaining -= 8;
-        } else {
-            // Otherwise mask off individual bits and check against them.
-            let mask = 0xFF << (8 - remaining);
-            if (byte & mask) != 0 {
-                return false;
-            }
-            remaining = 0;
-        }
-    }
-    true
-}
 
 /// Computes hash for given nonce.
 ///
@@ -66,6 +33,7 @@ fn compute_hash(nonce: u32) -> [u8; 32] {
 }
 
 fn compute_hash_for(data_slice: &[u8], nonce: u32) -> [u8; 32] {
+    let nonce = encode_nonce(nonce);
     let use_le = data_slice.last().copied().unwrap_or(0) >= 128;
 
     let mut hasher = Sha256::new();
@@ -85,8 +53,8 @@ fn compute_hash_for(data_slice: &[u8], nonce: u32) -> [u8; 32] {
 /// for SHA-256 we store the hash as "raw bytes". The data buffer is intentionally oversized
 /// so that the challenge value can be expanded in the future.
 ///
-/// `difficulty` is the number of leading bits that must match `0` in order for the
-/// challenge to be successfully passed. This will be validated by the server.
+/// `difficulty` is the number of leading transformed hash bits that must match the
+/// challenge-derived target. This will be validated by the server.
 ///
 /// `initial_nonce` is the initial value of the nonce (number used once). This nonce will be
 /// appended to the challenge value in order to find a hash matching the specified
@@ -110,6 +78,7 @@ pub extern "C" fn anubis_work(difficulty: u32, initial_nonce: u32, iterand: u32)
 
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
 fn simd_work(difficulty: u32, initial_nonce: u32, iterand: u32) -> u32 {
+    let comparison = Comparison::new(&DATA_BUFFER[..*DATA_LENGTH.lock().unwrap()]);
     let mut nonce = initial_nonce;
     let prepared = simd::Prepared::new(&DATA_BUFFER[..*DATA_LENGTH.lock().unwrap()]);
 
@@ -122,7 +91,7 @@ fn simd_work(difficulty: u32, initial_nonce: u32, iterand: u32) -> u32 {
         ]);
 
         for hash in hashes {
-            if validate(&hash, difficulty) {
+            if comparison.matches(&hash, nonce, difficulty) {
                 RESULT_HASH.lock().unwrap().copy_from_slice(&hash);
                 return nonce;
             }
@@ -138,12 +107,13 @@ fn simd_work(difficulty: u32, initial_nonce: u32, iterand: u32) -> u32 {
 
 #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
 fn sha2_work(difficulty: u32, initial_nonce: u32, iterand: u32) -> u32 {
+    let comparison = Comparison::new(&DATA_BUFFER[..*DATA_LENGTH.lock().unwrap()]);
     let mut nonce = initial_nonce;
 
     loop {
         let hash = compute_hash(nonce);
 
-        if validate(&hash, difficulty) {
+        if comparison.matches(&hash, nonce, difficulty) {
             // If the challenge worked, copy the bytes into `RESULT_HASH` so the runtime
             // can pick it up.
             let mut result = RESULT_HASH.lock().unwrap();
@@ -178,7 +148,8 @@ fn sha2_work(difficulty: u32, initial_nonce: u32, iterand: u32) -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn anubis_validate(nonce: u32, difficulty: u32) -> bool {
     let computed = compute_hash(nonce);
-    let valid = validate(&computed, difficulty);
+    let comparison = Comparison::new(&DATA_BUFFER[..*DATA_LENGTH.lock().unwrap()]);
+    let valid = comparison.matches(&computed, nonce, difficulty);
     if !valid {
         return false;
     }

@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
-	"math/bits"
 	"slices"
 	"testing"
 	"time"
@@ -53,6 +52,7 @@ func newSHA256Module(t *testing.T, ctx context.Context, tier string) *sha256Modu
 }
 
 func sha256OracleHash(data []byte, nonce uint32) [32]byte {
+	nonce ^= 1
 	message := make([]byte, len(data)+4)
 	copy(message, data)
 	if len(data) > 0 && data[len(data)-1] >= 128 {
@@ -63,24 +63,13 @@ func sha256OracleHash(data []byte, nonce uint32) [32]byte {
 	return sha256.Sum256(message)
 }
 
-func sha256OracleValid(hash [32]byte, difficulty uint32) bool {
-	leading := 0
-	for _, b := range hash {
-		leading += bits.LeadingZeros8(b)
-		if b != 0 {
-			break
-		}
-	}
-	return uint32(leading) >= difficulty
-}
-
 func sha256OracleWork(t *testing.T, data []byte, difficulty, initial, stride uint32) (uint32, [32]byte, []uint32, int) {
 	t.Helper()
 	nonce := initial
 	var progress []uint32
 	for index := 0; index < 65536; index++ {
 		hash := sha256OracleHash(data, nonce)
-		if sha256OracleValid(hash, difficulty) {
+		if powOracleValid(data, hash, nonce, difficulty) {
 			return nonce, hash, progress, index
 		}
 		next := nonce + stride
@@ -217,5 +206,21 @@ func TestSHA256SIMDFeatureGate(t *testing.T) {
 		if (err != nil) != (tier == "simd128") {
 			t.Fatalf("tier %s: unexpected SIMD requirement: %v", tier, err)
 		}
+	}
+}
+
+func TestSHA256ComparisonBehaviors(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel)
+	for _, tier := range []string{"simd128", "baseline", "mvp"} {
+		t.Run(tier, func(t *testing.T) {
+			fixture := newSHA256Module(t, ctx, tier)
+			for selector := byte(0); selector < 16; selector++ {
+				t.Run(fmt.Sprintf("selector=%x", selector), func(t *testing.T) {
+					data := bytes.Repeat([]byte{selector<<4 | selector}, 64)
+					fixture.check(t, ctx, data, 5, ^uint32(0)-2, 3)
+				})
+			}
+		})
 	}
 }

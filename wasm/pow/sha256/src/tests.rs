@@ -7,27 +7,15 @@ fn scalar_nonce_encoding() {
         for nonce in [0u32, 1, 0x1234_5678, u32::MAX] {
             let mut message = data.to_vec();
             message.extend(if last >= 128 {
-                nonce.to_le_bytes()
+                (nonce ^ 1).to_le_bytes()
             } else {
-                nonce.to_be_bytes()
+                (nonce ^ 1).to_be_bytes()
             });
             assert_eq!(
                 compute_hash_for(&data, nonce),
                 <[u8; 32]>::from(Sha256::digest(&message))
             );
         }
-    }
-}
-
-#[test]
-fn difficulty_boundaries() {
-    assert!(validate(&[255; 32], 0));
-    assert!(validate(&[0; 32], 256));
-    for leading in 0u16..256 {
-        let mut hash = [0; 32];
-        hash[usize::from(leading / 8)] = 0x80 >> (leading % 8);
-        assert!(validate(&hash, u32::from(leading)));
-        assert!(!validate(&hash, u32::from(leading) + 1));
     }
 }
 
@@ -58,5 +46,40 @@ fn four_lanes_match_sha2() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn rejects_legacy_proofs_and_accepts_new_work() {
+    for length in [0, 64] {
+        *DATA_LENGTH.lock().unwrap() = length;
+        for nonce in [0u32, 1, 0x1234_5678, u32::MAX] {
+            let mut hasher = Sha256::new();
+            hasher.update(&DATA_BUFFER[..length]);
+            hasher.update(nonce.to_be_bytes());
+            let legacy: [u8; 32] = hasher.finalize().into();
+            *VERIFICATION_HASH.lock().unwrap() = legacy;
+            assert!(
+                !anubis_validate(nonce, 0),
+                "legacy nonce={nonce}, length={length}"
+            );
+
+            assert_eq!(anubis_work(0, nonce, 1), nonce);
+            *VERIFICATION_HASH.lock().unwrap() = *RESULT_HASH.lock().unwrap();
+            assert!(anubis_validate(nonce, 0));
+        }
+        let comparison = anubis_pow::Comparison::new(&DATA_BUFFER[..length]);
+        let (nonce, old_proof) = (0..1024)
+            .map(|nonce| (nonce, compute_hash(nonce)))
+            .find(|(nonce, hash)| hash[0] & 0xf0 == 0 && !comparison.matches(hash, *nonce, 4))
+            .expect("a proof accepted only by the old leading-zero rule");
+        *VERIFICATION_HASH.lock().unwrap() = old_proof;
+        assert!(!anubis_validate(nonce, 4));
+
+        let nonce = anubis_work(1, u32::MAX, 3);
+        *VERIFICATION_HASH.lock().unwrap() = *RESULT_HASH.lock().unwrap();
+        assert!(anubis_validate(nonce, 1));
+        assert!(comparison.matches(&RESULT_HASH.lock().unwrap(), nonce, 1));
+        assert!(!anubis_validate(nonce.wrapping_add(1), 0));
     }
 }

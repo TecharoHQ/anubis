@@ -10,6 +10,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "anubis-pow"
+version = "0.1.0"
+dependencies = [
+ "sha2",
+]
+
+[[package]]
 name = "argon2"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -26,6 +33,7 @@ name = "argon2id"
 version = "0.1.0"
 dependencies = [
  "anubis",
+ "anubis-pow",
  "argon2",
 ]
 
@@ -211,6 +219,7 @@ name = "hashx"
 version = "0.1.0"
 dependencies = [
  "anubis",
+ "anubis-pow",
  "hashx 0.8.0",
 ]
 
@@ -350,6 +359,7 @@ name = "sha256"
 version = "0.1.0"
 dependencies = [
  "anubis",
+ "anubis-pow",
  "sha2",
 ]
 

@@ -25,7 +25,7 @@ func BenchmarkSHA256Dispatch(b *testing.B) {
 		var wantHash [32]byte
 		for {
 			wantHash = sha256OracleHash(data, wantNonce)
-			if sha256OracleValid(wantHash, difficulty) {
+			if powOracleValid(data, wantHash, wantNonce, difficulty) {
 				break
 			}
 			wantNonce++

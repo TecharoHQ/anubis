@@ -110,6 +110,7 @@ impl Prepared {
     }
 
     pub(super) fn hash4(&self, mut nonces: [u32; 4]) -> [[u8; 32]; 4] {
+        nonces = nonces.map(anubis::encode_nonce);
         if self.use_le {
             nonces = nonces.map(u32::swap_bytes);
         }

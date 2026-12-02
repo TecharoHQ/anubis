@@ -1,3 +1,4 @@
+use anubis_pow::Comparison;
 use criterion::{
     BenchmarkId, Criterion, SamplingMode, Throughput, criterion_group, criterion_main,
 };
@@ -72,24 +73,18 @@ impl Solver {
 }
 
 fn expected_proof(data: &[u8]) -> (u32, [u8; 32]) {
+    let comparison = Comparison::new(data);
     let use_le = data.last().copied().unwrap_or(0) >= 128;
     for nonce in 0u32..1 << 24 {
         let mut hasher = Sha256::new();
         hasher.update(data);
         hasher.update(if use_le {
-            nonce.to_le_bytes()
+            (nonce ^ 1).to_le_bytes()
         } else {
-            nonce.to_be_bytes()
+            (nonce ^ 1).to_be_bytes()
         });
         let hash: [u8; 32] = hasher.finalize().into();
-        let mut leading = 0;
-        for byte in hash {
-            leading += byte.leading_zeros();
-            if byte != 0 {
-                break;
-            }
-        }
-        if leading >= DIFFICULTY {
+        if comparison.matches(&hash, nonce, DIFFICULTY) {
             return (nonce, hash);
         }
     }
