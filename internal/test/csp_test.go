@@ -177,7 +177,7 @@ func spawnAnubisWithCSP(t *testing.T, basePrefix, csp string) string {
 // spawnAnubisWithPolicy is spawnAnubisWithCSP with control over which policy
 // file Anubis loads, so that tests can pin the challenge algorithm. An empty
 // policyFname loads the default policy, which issues "fast" challenges.
-func spawnAnubisWithPolicy(t *testing.T, policyFname, basePrefix, csp string) string {
+func spawnAnubisWithPolicy(t *testing.T, policyFname, basePrefix, csp string, middlewares ...func(http.Handler) http.Handler) string {
 	t.Helper()
 
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -223,6 +223,10 @@ func spawnAnubisWithPolicy(t *testing.T, policyFname, basePrefix, csp string) st
 			w.Header().Set("Content-Security-Policy", csp)
 			inner.ServeHTTP(w, r)
 		})
+	}
+
+	for _, middleware := range middlewares {
+		handler = middleware(handler)
 	}
 
 	ts := &httptest.Server{
