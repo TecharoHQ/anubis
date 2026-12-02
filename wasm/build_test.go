@@ -31,7 +31,7 @@ func TestWASMBuildRecovery(t *testing.T) {
 	for _, name := range []string{"argon2id", "hashx", "sha256"} {
 		write("wasm/pow/"+name+"/Cargo.toml", "")
 	}
-	for _, name := range []string{"Cargo.toml", "Cargo.lock", "wasm/anubis/src/lib.rs", "utils/wasm/wasm2js/wasm-opt_130.wasm"} {
+	for _, name := range []string{"Cargo.toml", "Cargo.lock", "wasm/anubis/src/lib.rs", "wasm/pow-common/src/lib.rs", "utils/wasm/wasm2js/wasm-opt_130.wasm"} {
 		write(name, "")
 	}
 	write("bin/cargo", `#!/usr/bin/env bash
@@ -84,6 +84,17 @@ cp "$input" "$output"
 	}
 	if out, err := run(false); err != nil || strings.Contains(out, "up to date") {
 		t.Fatalf("partial artifact set was cached: %v\n%s", err, out)
+	}
+	helper := filepath.Join(root, "wasm/pow-common/src/lib.rs")
+	futureHelper := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes(helper, futureHelper, futureHelper); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(false); err != nil || strings.Contains(out, "up to date") {
+		t.Fatalf("shared helper changes did not invalidate artifacts: %v\n%s", err, out)
+	}
+	if err := os.Chtimes(helper, time.Unix(0, 0), time.Unix(0, 0)); err != nil {
+		t.Fatal(err)
 	}
 	script := filepath.Join(root, "wasm/scripts/build_wasm.sh")
 	future := time.Now().Add(2 * time.Second)

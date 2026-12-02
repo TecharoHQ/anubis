@@ -58,3 +58,8 @@ pub static DATA_BUFFER: LazyLock<[u8; 4096]> = LazyLock::new(|| [0; 4096]);
 pub static DATA_LENGTH: LazyLock<Mutex<usize>> = LazyLock::new(|| Mutex::new(0));
 
 pub use hostimport::update_nonce;
+
+#[inline]
+pub const fn encode_nonce(nonce: u32) -> u32 {
+    nonce ^ 1
+}

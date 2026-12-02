@@ -50,7 +50,7 @@ jobs:
         uses: actions-rust-lang/rustfmt@4066006ec54a31931b9b1fddfd38f2fdf2d27143 # v1.1.2
 
   rust-simd-test:
-    name: WASM SIMD SHA-256 tests
+    name: WASM proof-of-work tests
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,8 +62,9 @@ jobs:
           target: wasm32-wasip1
       - name: Setup `wasmtime`
         uses: bytecodealliance/actions/wasmtime/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3
-      - name: Test four-lane SHA-256 against sha2
-        run: cargo test -p sha256 --target wasm32-wasip1
+      - name: Test proof-of-work solvers and four-lane SHA-256
+        run: |
+          export CARGO_TARGET_WASM32_WASIP1_RUNNER="wasmtime --preload anubis=$PWD/wasm/pow/sha256/tests/host.wat"
+          cargo test --workspace --target wasm32-wasip1
         env:
           RUSTFLAGS: -C target-feature=+simd128
-          CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime --preload anubis=tests/host.wat

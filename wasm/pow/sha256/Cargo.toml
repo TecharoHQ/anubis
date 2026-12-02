@@ -10,6 +10,7 @@ crate-type = ["cdylib"]
 sha2 = "0.11"
 
 anubis = { path = "../../anubis" }
+anubis-pow = { path = "../../pow-common" }
 
 [lints.clippy]
 nursery = { level = "warn", priority = -1 }

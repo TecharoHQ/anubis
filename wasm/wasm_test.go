@@ -37,6 +37,10 @@ func abiTest(t testing.TB, kind, fname string, difficulty uint32) {
 		t.Fatal(err)
 	}
 
+	if len(hash) != 32 || !powOracleValid(data, [32]byte(hash), nonce, difficulty) {
+		t.Fatalf("proof does not match the independent comparison oracle: nonce=%d hash=%x", nonce, hash)
+	}
+
 	if err := runner.writeVerification(ctx, mod, hash); err != nil {
 		t.Fatalf("can't write verification: %v", err)
 	}

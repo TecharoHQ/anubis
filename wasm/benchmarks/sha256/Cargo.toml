@@ -7,6 +7,7 @@ publish = false
 [workspace]
 
 [dev-dependencies]
+anubis-pow = { path = "../../pow-common" }
 criterion = { version = "0.8.2", default-features = false }
 sha2 = "0.11"
 wasmtime = { version = "51", default-features = false, features = ["cranelift", "runtime", "std"] }

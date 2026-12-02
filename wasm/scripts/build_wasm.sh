@@ -5,7 +5,7 @@ shopt -s nullglob
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-src_dirs=(./wasm/pow ./wasm/anubis ./wasm/scripts ./Cargo.toml ./Cargo.lock ./utils/wasm/wasm2js/wasm-opt_130.wasm)
+src_dirs=(./wasm/pow ./wasm/pow-common ./wasm/anubis ./wasm/scripts ./Cargo.toml ./Cargo.lock ./utils/wasm/wasm2js/wasm-opt_130.wasm)
 dst_dirs=(./web/static/wasm/simd128 ./web/static/wasm/baseline ./web/static/wasm/mvp)
 completion_marker=./web/static/wasm/.build-complete
 

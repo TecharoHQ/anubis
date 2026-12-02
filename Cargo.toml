@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["wasm/anubis", "wasm/pow/*"]
+members = ["wasm/anubis", "wasm/pow-common", "wasm/pow/*"]
 
 [profile.release]
 #strip = true
