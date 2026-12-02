@@ -107,7 +107,7 @@ func TestPlaywrightWASMAlgorithms(t *testing.T) {
 
 // mustSolveChallenge drives a browser through whatever challenge the server at
 // anubisURL issues and fails the test unless the browser lands on the target.
-func mustSolveChallenge(t *testing.T, typ playwright.BrowserType, anubisURL string) {
+func mustSolveChallenge(t *testing.T, typ playwright.BrowserType, anubisURL string, initScripts ...string) {
 	t.Helper()
 
 	browser, err := typ.Connect(buildBrowserConnect(typ.Name()))
@@ -127,6 +127,11 @@ func mustSolveChallenge(t *testing.T, typ playwright.BrowserType, anubisURL stri
 		t.Fatalf("could not create context: %v", err)
 	}
 	defer ctx.Close()
+	for _, script := range initScripts {
+		if err := ctx.AddInitScript(playwright.Script{Content: playwright.String(script)}); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	page, err := ctx.NewPage()
 	if err != nil {

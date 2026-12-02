@@ -2,6 +2,7 @@ import { render, h, Fragment } from "preact";
 import { useState, useEffect } from "preact/hooks";
 import { g, j, r, u, x } from "./xeact.js";
 import { Sha256 } from "@aws-crypto/sha256-js";
+import { waitForExtensions } from "@lib/extensions";
 
 /** @jsx h */
 /** @jsxFrag Fragment */
@@ -29,7 +30,7 @@ const App = () => {
 
   useEffect(() => {
     setState(j("preact_info"));
-  });
+  }, []);
 
   useEffect(() => {
     if (state === undefined) {
@@ -55,18 +56,21 @@ const App = () => {
   }, [challenge]);
 
   useEffect(() => {
-    if (state === undefined) {
+    if (!passed || state === undefined || challenge === null) {
       return;
     }
 
-    if (challenge === null) {
-      return;
-    }
-
-    window.location.href = u(state.redir, {
-      result: challenge,
+    let cancelled = false;
+    const redirect = u(state.redir, { result: challenge });
+    waitForExtensions().then(() => {
+      if (!cancelled) {
+        window.location.href = redirect;
+      }
     });
-  }, [passed]);
+    return () => {
+      cancelled = true;
+    };
+  }, [passed, state, challenge]);
 
   return (
     <>

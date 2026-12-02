@@ -63,3 +63,10 @@ type Impl interface {
 	// gets a more useful message.
 	Validate(r *http.Request, lg *slog.Logger, in *challenge.ValidateInput) error
 }
+
+// JavaScriptExtension identifies extensions that require browser scripts.
+// Redirect-based challenges can await their work before redemption.
+type JavaScriptExtension interface {
+	Impl
+	RequiresJavaScript() bool
+}

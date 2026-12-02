@@ -9,6 +9,7 @@ import (
 
 	"github.com/TecharoHQ/anubis"
 	"github.com/TecharoHQ/anubis/lib/challenge"
+	"github.com/TecharoHQ/anubis/lib/challenge/extension"
 	"github.com/TecharoHQ/anubis/lib/localization"
 	"github.com/a-h/templ"
 )
@@ -40,14 +41,22 @@ func (i *Impl) Issue(w http.ResponseWriter, r *http.Request, lg *slog.Logger, in
 	u.RawQuery = q.Encode()
 
 	showMeta := in.Challenge.RandomData[0]%2 == 0
+	waitExtensions := false
+	for _, name := range in.Challenge.Extensions {
+		impl, _ := extension.Get(name)
+		if js, ok := impl.(extension.JavaScriptExtension); ok && js.RequiresJavaScript() {
+			waitExtensions = true
+			break
+		}
+	}
 
-	if !showMeta {
+	if !showMeta && !waitExtensions {
 		w.Header().Add("Refresh", fmt.Sprintf("%d; url=%s", in.Rule.Challenge.Difficulty+1, u.String()))
 	}
 
 	loc := localization.GetLocalizer(r)
 
-	result := page(u.String(), in.Rule.Challenge.Difficulty, showMeta, loc)
+	result := page(u.String(), in.Rule.Challenge.Difficulty, showMeta, waitExtensions, loc)
 
 	return result, nil
 }
