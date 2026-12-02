@@ -100,7 +100,7 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 	t.Cleanup(func() { _ = pw.Stop() })
 	previousPrefix := anubis.BasePrefix
 	t.Cleanup(func() { anubis.BasePrefix = previousPrefix })
-	all := []string{"css-image", "image-answer", "module-chain"}
+	all := []string{"css-image", "image-answer", "module-chain", "svg-answer"}
 	for _, tc := range []struct {
 		name       string
 		extensions []string
@@ -109,6 +109,7 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 		{name: "css-image", extensions: []string{"css-image"}},
 		{name: "image-answer", extensions: []string{"image-answer"}},
 		{name: "module-chain", extensions: []string{"module-chain"}},
+		{name: "svg-answer", extensions: []string{"svg-answer"}},
 		{name: "combined", extensions: all},
 		{name: "with-css-load", extensions: append(append([]string{}, all...), "css-load")},
 		{name: "base-prefix", extensions: all, prefix: "/extension-test"},
@@ -128,15 +129,21 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 		pattern  string
 		init     string
 		badImage bool
+		svgExtra string
 	}{
 		{name: "blocked-css", pattern: "**/ext/css-image/**/style.css"},
 		{name: "blocked-css-image", pattern: "**/static/img/css-image/**"},
 		{name: "blocked-answer-image", pattern: "**/static/img/image-answer/**"},
 		{name: "blocked-dependency", pattern: "**/ext/module-chain/**/dependency.mjs"},
+		{name: "blocked-svg", pattern: "**/ext/svg-answer/**/scene.svg"},
+		{name: "invalid-svg", pattern: "**/ext/svg-answer/**/scene.svg", badImage: true},
 		{name: "invalid-css-image", pattern: "**/static/img/css-image/**", badImage: true},
 		{name: "invalid-answer-image", pattern: "**/static/img/image-answer/**", badImage: true},
 		{name: "blocked-canvas", init: `CanvasRenderingContext2D.prototype.getImageData = function () { throw new Error("canvas blocked"); };`},
 		{name: "modified-canvas", init: `const read = CanvasRenderingContext2D.prototype.getImageData; CanvasRenderingContext2D.prototype.getImageData = function (...args) { const image = read.apply(this, args); image.data[0] = 127; return image; };`},
+		{name: "blocked-svg-geometry", init: `SVGGraphicsElement.prototype.getBBox = function () { throw new Error("SVG geometry blocked"); };`},
+		{name: "modified-svg-geometry", init: `const bounds = SVGGraphicsElement.prototype.getBBox; SVGGraphicsElement.prototype.getBBox = function () { const box = bounds.call(this); box.width += 1; return box; };`},
+		{name: "unknown-svg-element", pattern: "**/ext/svg-answer/**/scene.svg", svgExtra: "<constructor/>"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			serverURL := spawnAnubisWithPolicy(t, browserExtensionPolicy(t, all), "", "")
@@ -171,7 +178,24 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 					if tc.pattern != "" {
 						if err := ctx.Route(tc.pattern, func(route playwright.Route) {
 							intercepted.Store(true)
-							if tc.badImage {
+							if tc.svgExtra != "" {
+								original, err := route.Fetch()
+								if err != nil {
+									t.Errorf("could not fetch SVG: %v", err)
+									_ = route.Abort()
+									return
+								}
+								body, err := original.Text()
+								_ = original.Dispose()
+								if err != nil {
+									t.Errorf("could not read SVG: %v", err)
+									_ = route.Abort()
+									return
+								}
+								at := strings.Index(body, ">") + 1
+								body = body[:at] + tc.svgExtra + body[at:]
+								_ = route.Fulfill(playwright.RouteFulfillOptions{Status: playwright.Int(200), ContentType: playwright.String("image/svg+xml"), Body: body})
+							} else if tc.badImage {
 								original, err := route.Fetch()
 								if err != nil {
 									t.Errorf("could not fetch image before corrupting it: %v", err)

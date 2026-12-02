@@ -52,6 +52,7 @@ import (
 	_ "github.com/TecharoHQ/anubis/lib/challenge/extension/css-load"
 	_ "github.com/TecharoHQ/anubis/lib/challenge/extension/image-answer"
 	_ "github.com/TecharoHQ/anubis/lib/challenge/extension/module-chain"
+	_ "github.com/TecharoHQ/anubis/lib/challenge/extension/svg-answer"
 )
 
 type contextKey int
