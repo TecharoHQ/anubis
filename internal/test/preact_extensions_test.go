@@ -25,12 +25,12 @@ func TestPlaywrightPreactWaitsForExtensions(t *testing.T) {
 	for _, withExtension := range []bool{false, true} {
 		name := "without-extension"
 		if withExtension {
-			name = "delayed-css-image"
+			name = "delayed-module-chain"
 		}
 		t.Run(name, func(t *testing.T) {
 			policy := "bots:\n  - name: everyone\n    user_agent_regex: .\n    action: CHALLENGE\n    challenge:\n      algorithm: preact\n      difficulty: 1\n"
 			if withExtension {
-				policy += "      extensions:\n        - css-image\n"
+				policy += "      extensions:\n        - module-chain\n"
 			}
 			policy += "dnsbl: false\n"
 			policyFile := filepath.Join(t.TempDir(), "policy.yaml")
@@ -55,7 +55,7 @@ func TestPlaywrightPreactWaitsForExtensions(t *testing.T) {
 						t.Fatal(err)
 					}
 					if withExtension {
-						if err := page.Route("**/ext/css-image/**/style.css", func(route playwright.Route) {
+						if err := page.Route("**/ext/module-chain/**/dependency.mjs", func(route playwright.Route) {
 							//nosleep:bypass Deliberately make dependency loading outlast the low-difficulty challenge.
 							time.Sleep(500 * time.Millisecond)
 							_ = route.Continue()

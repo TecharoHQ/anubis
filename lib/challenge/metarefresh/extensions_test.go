@@ -8,8 +8,8 @@ import (
 
 	"github.com/TecharoHQ/anubis/lib/challenge"
 	"github.com/TecharoHQ/anubis/lib/challenge/challengetest"
-	_ "github.com/TecharoHQ/anubis/lib/challenge/extension/css-image"
 	_ "github.com/TecharoHQ/anubis/lib/challenge/extension/css-load"
+	_ "github.com/TecharoHQ/anubis/lib/challenge/extension/module-chain"
 	"github.com/TecharoHQ/anubis/lib/config"
 	"github.com/TecharoHQ/anubis/lib/policy"
 )
@@ -21,7 +21,7 @@ func TestExtensionRedirectWaits(t *testing.T) {
 				ch := challengetest.New(t)
 				ch.RandomData = native + ch.RandomData[1:]
 				if enabled {
-					ch.Extensions = []string{"css-image"}
+					ch.Extensions = []string{"module-chain"}
 				}
 				w := httptest.NewRecorder()
 				page, err := (&Impl{}).Issue(w, httptest.NewRequest("GET", "/", nil), slog.Default(), &challenge.IssueInput{
