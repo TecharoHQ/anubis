@@ -100,7 +100,7 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 	t.Cleanup(func() { _ = pw.Stop() })
 	previousPrefix := anubis.BasePrefix
 	t.Cleanup(func() { anubis.BasePrefix = previousPrefix })
-	all := []string{"css-image", "image-answer", "module-chain", "svg-answer"}
+	all := []string{"css-image", "image-answer", "module-chain", "svg-answer", "worker-handshake"}
 	for _, tc := range []struct {
 		name       string
 		extensions []string
@@ -110,6 +110,7 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 		{name: "image-answer", extensions: []string{"image-answer"}},
 		{name: "module-chain", extensions: []string{"module-chain"}},
 		{name: "svg-answer", extensions: []string{"svg-answer"}},
+		{name: "worker-handshake", extensions: []string{"worker-handshake"}},
 		{name: "combined", extensions: all},
 		{name: "with-css-load", extensions: append(append([]string{}, all...), "css-load")},
 		{name: "base-prefix", extensions: all, prefix: "/extension-test"},
@@ -129,6 +130,7 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 		pattern  string
 		init     string
 		badImage bool
+		script   string
 		svgExtra string
 	}{
 		{name: "blocked-css", pattern: "**/ext/css-image/**/style.css"},
@@ -136,6 +138,8 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 		{name: "blocked-answer-image", pattern: "**/static/img/image-answer/**"},
 		{name: "blocked-dependency", pattern: "**/ext/module-chain/**/dependency.mjs"},
 		{name: "blocked-svg", pattern: "**/ext/svg-answer/**/scene.svg"},
+		{name: "blocked-handshake-worker", pattern: "**/ext/worker-handshake/**/worker.js"},
+		{name: "blocked-handshake-helper", pattern: "**/ext/worker-handshake/**/helper.js"},
 		{name: "invalid-svg", pattern: "**/ext/svg-answer/**/scene.svg", badImage: true},
 		{name: "invalid-css-image", pattern: "**/static/img/css-image/**", badImage: true},
 		{name: "invalid-answer-image", pattern: "**/static/img/image-answer/**", badImage: true},
@@ -143,12 +147,29 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 		{name: "modified-canvas", init: `const read = CanvasRenderingContext2D.prototype.getImageData; CanvasRenderingContext2D.prototype.getImageData = function (...args) { const image = read.apply(this, args); image.data[0] = 127; return image; };`},
 		{name: "blocked-svg-geometry", init: `SVGGraphicsElement.prototype.getBBox = function () { throw new Error("SVG geometry blocked"); };`},
 		{name: "modified-svg-geometry", init: `const bounds = SVGGraphicsElement.prototype.getBBox; SVGGraphicsElement.prototype.getBBox = function () { const box = bounds.call(this); box.width += 1; return box; };`},
+		{name: "wrong-worker-nonce", pattern: "**/ext/worker-handshake/**/worker.js", script: `self.onmessage = function () { self.postMessage({nonce: "wrong", answer: "wrong"}); };`},
+		{name: "wrong-worker-answer", pattern: "**/ext/worker-handshake/**/worker.js", script: `self.onmessage = function (event) { self.postMessage({nonce: event.data.nonce, answer: "00000000000000000000000000000000:" + event.data.nonce}); };`},
 		{name: "unknown-svg-element", pattern: "**/ext/svg-answer/**/scene.svg", svgExtra: "<constructor/>"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			serverURL := spawnAnubisWithPolicy(t, browserExtensionPolicy(t, all), "", "")
+			var helperBlocked atomic.Bool
+			var middlewares []func(http.Handler) http.Handler
+			if tc.name == "blocked-handshake-helper" {
+				middlewares = append(middlewares, func(next http.Handler) http.Handler {
+					return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						if strings.Contains(r.URL.Path, "/ext/worker-handshake/") && strings.HasSuffix(r.URL.Path, "/helper.js") {
+							helperBlocked.Store(true)
+							http.Error(w, "helper unavailable", http.StatusServiceUnavailable)
+							return
+						}
+						next.ServeHTTP(w, r)
+					})
+				})
+			}
+			serverURL := spawnAnubisWithPolicy(t, browserExtensionPolicy(t, all), "", "", middlewares...)
 			for _, typ := range []playwright.BrowserType{pw.Chromium, pw.Firefox, pw.WebKit} {
 				t.Run(typ.Name(), func(t *testing.T) {
+					helperBlocked.Store(false)
 					browser, err := typ.Connect(buildBrowserConnect(typ.Name()))
 					if err != nil {
 						t.Fatal(err)
@@ -175,7 +196,7 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 						t.Fatal(err)
 					}
 					var intercepted atomic.Bool
-					if tc.pattern != "" {
+					if tc.pattern != "" && tc.name != "blocked-handshake-helper" {
 						if err := ctx.Route(tc.pattern, func(route playwright.Route) {
 							intercepted.Store(true)
 							if tc.svgExtra != "" {
@@ -195,6 +216,8 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 								at := strings.Index(body, ">") + 1
 								body = body[:at] + tc.svgExtra + body[at:]
 								_ = route.Fulfill(playwright.RouteFulfillOptions{Status: playwright.Int(200), ContentType: playwright.String("image/svg+xml"), Body: body})
+							} else if tc.script != "" {
+								_ = route.Fulfill(playwright.RouteFulfillOptions{Status: playwright.Int(200), ContentType: playwright.String("text/javascript"), Body: tc.script})
 							} else if tc.badImage {
 								original, err := route.Fetch()
 								if err != nil {
@@ -220,7 +243,10 @@ func TestPlaywrightChallengeExtensions(t *testing.T) {
 					if err != nil {
 						t.Fatal(pwFail(t, page, "challenge did not reach server validation: %v", err))
 					}
-					if tc.pattern != "" && !intercepted.Load() {
+					if tc.name == "blocked-handshake-helper" && !helperBlocked.Load() {
+						t.Fatal("worker helper failure was not exercised")
+					}
+					if tc.pattern != "" && tc.name != "blocked-handshake-helper" && !intercepted.Load() {
 						t.Fatal("expected extension resource was not intercepted")
 					}
 					if response.Status() != http.StatusForbidden {
