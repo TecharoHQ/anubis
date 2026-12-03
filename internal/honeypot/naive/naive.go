@@ -269,6 +269,11 @@ func (i *Impl) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	// Honeypot pages are linked from the challenge page and are reachable by
+	// well-behaved crawlers when robots.txt is served by the backend rather
+	// than by Anubis. Make sure they never end up in a search index.
+	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+
 	templ.Handler(
 		base(title, i.maze(spins, links)),
 		templ.WithStreaming(),

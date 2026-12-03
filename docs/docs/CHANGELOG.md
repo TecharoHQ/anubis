@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The naive honeypot now sends `X-Robots-Tag: noindex, nofollow` and a `<meta name="robots" content="noindex,nofollow">` tag, like the rest of Anubis' pages. Previously honeypot pages were served as indexable `200` responses, and search engines that discovered the honeypot link on the challenge page (for example when `robots.txt` is served by the backend instead of `SERVE_ROBOTS_TXT`) would index an ever-growing set of honeypot URLs.
 - Adds Max-Age expiry to the client's cookie to prevent clients with a skewed clock (being ahead) to immediately expire cookies when the TTL is shorter than the time skew.
 - Reject non-finite (`NaN`, `Inf`), negative, and excessively large `elapsedTime` values during proof-of-work and WebAssembly challenge validation so client-controlled inputs cannot poison the `anubis_time_taken` Prometheus histogram.
 - With `--preserve-referer-query-param`, visits from Google, Bing, DuckDuckGo, Yahoo and Ecosia are now tagged as `<engine> / organic`: `utm_source` is set to the engine name (except for Ecosia, whose source is set to `ecosia.org`, matching Google Analytics) and `utm_medium` is set to `organic` instead of `referral`.
