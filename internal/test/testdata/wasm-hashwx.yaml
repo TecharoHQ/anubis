@@ -1,0 +1,7 @@
+bots:
+  - name: everyone
+    user_agent_regex: .
+    action: CHALLENGE
+    challenge:
+      algorithm: hashwx
+      difficulty: 2

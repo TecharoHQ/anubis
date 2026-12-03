@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- This changes the project to: -->
 
+- Add an experimental, opt-in `hashwx` challenge with Zig-built WebAssembly, a wasm2js fallback, CGO-free verification, and calibration benchmarks.
 - Add Pawb Social LLC to the README and documentation Gold Tier sponsors and add a repository skill for sponsor logo submissions.
 - Add Slovak (sk) localization.
 

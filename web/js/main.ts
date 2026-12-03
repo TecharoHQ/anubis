@@ -170,7 +170,10 @@ interface OhNoesParams {
 
   let lastSpeedUpdate = 0;
   let showingApology = false;
-  const likelihood = Math.pow(16, -rules.difficulty);
+  const likelihood = Math.pow(
+    rules.algorithm === "hashwx" ? 2 : 16,
+    -rules.difficulty,
+  );
 
   try {
     const t0 = Date.now();

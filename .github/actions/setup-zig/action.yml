@@ -1,0 +1,7 @@
+name: Setup Zig
+description: Install the pinned C-to-WebAssembly compiler
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/setup.sh"

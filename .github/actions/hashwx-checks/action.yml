@@ -1,0 +1,36 @@
+name: HashWX checks
+description: Verify HashWX and exercise its benchmarks without timing thresholds
+runs:
+  using: composite
+  steps:
+    - name: Test Zig installer portability
+      shell: bash
+      run: node --test .github/actions/setup-zig/setup.test.mjs
+
+    - name: Test HashWX and strict MVP compatibility
+      shell: bash
+      env:
+        CGO_ENABLED: "0"
+      run: go test ./wasm ./lib/challenge/wasm -run '^TestHashWX' -count=1 -v
+
+    - name: Test benchmark calculations
+      shell: bash
+      run: npm run test:hashwx-benchmark
+
+    - name: Exercise browser benchmarks
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/hashwx-ci"
+        npm run bench:hashwx -- \
+          --algorithms all --samples 2 --warmup 0 --validation-samples 1 \
+          --sha-bits 16 --hashwx-bits 10 --hashx-bits 8 --argon2id-bits 1 --fast-difficulty 2 \
+          --fallback-sha-bits 16 --fallback-hashwx-bits 8 --fallback-hashx-bits 6 --fallback-argon2id-bits 1 \
+          --output "$RUNNER_TEMP/hashwx-ci/browser-smoke.json"
+
+    - name: Exercise server verification benchmarks
+      shell: bash
+      env:
+        CGO_ENABLED: "0"
+      run: |
+        go test ./lib/challenge/wasm -run '^$' -bench '^BenchmarkProofOfWorkVerify$' \
+          -benchtime=100ms -count=1 | tee "$RUNNER_TEMP/hashwx-ci/server-smoke.txt"

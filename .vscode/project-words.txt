@@ -39,6 +39,7 @@ badregexes
 bbolt
 bdba
 behaviour
+benchtime
 berr
 bezier
 binaryen
@@ -140,6 +141,7 @@ Dillo
 discordapp
 discordbot
 distros
+DNDEBUG
 dnf
 dnsbl
 dnserr
@@ -255,6 +257,7 @@ gzw
 handrolled
 Hashcash
 hashrate
+HashWX
 hashx
 hdr
 headermap
@@ -351,10 +354,12 @@ malware
 maxmind
 maxminddb
 mba
+mcpu
 mcr
 memes
 metarefresh
 metrix
+mexec
 mhash
 mimi
 Minfilia
@@ -517,6 +522,7 @@ shopt
 Sidetrade
 signext
 simprint
+siphash
 Siri
 sitemap
 sloglint
@@ -574,6 +580,7 @@ templruntime
 tencent
 testarea
 tetratelabs
+tevador
 Thancred
 thoth
 thothmock

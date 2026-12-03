@@ -1,0 +1,78 @@
+name: HashWX on macOS
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hashwx_macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24.15.0"
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "stable"
+      - uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          cache: false
+          target: wasm32-unknown-unknown
+      - uses: $/.github/actions/setup-zig
+      - uses: bytecodealliance/actions/wasmtime/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3
+
+      - name: Install compression tools
+        run: brew install brotli zstd
+
+      - name: Build assets
+        run: |
+          npm ci
+          npm run assets
+
+      - name: Install Chromium
+        run: npx playwright install chromium
+
+      - uses: $/.github/actions/hashwx-checks
+
+      - name: Cross compile production binaries
+        shell: bash
+        run: |
+          node <<'JS'
+          const {readFileSync, mkdirSync} = require("node:fs");
+          const {execFileSync} = require("node:child_process");
+          const {join} = require("node:path");
+          const targets = [...readFileSync("yeetfile.js", "utf8").matchAll(/\["([a-z0-9]+)", "([a-z0-9]+)", \[/g)];
+          if (targets.length === 0) throw new Error("No production targets found");
+          const out = join(process.env.RUNNER_TEMP, "hashwx-cross");
+          mkdirSync(out, {recursive: true});
+          for (const [,GOOS,GOARCH] of targets) {
+            for (const cmd of ["anubis", "robots2policy"]) {
+              console.log(`Building ${cmd} for ${GOOS}/${GOARCH}`);
+              execFileSync("go", ["build", "-trimpath", "-o", join(out, `${cmd}-${GOOS}-${GOARCH}`), `./cmd/${cmd}`], {
+                env: {...process.env, CGO_ENABLED: "0", GOOS, GOARCH}, stdio: "inherit"
+              });
+            }
+          }
+          JS
+
+      - name: Upload HashWX benchmark smoke results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: hashwx-ci-macos
+          path: ${{ runner.temp }}/hashwx-ci/
+          retention-days: 14
+          if-no-files-found: warn
