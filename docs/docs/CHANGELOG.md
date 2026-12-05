@@ -13,9 +13,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- This changes the project to: -->
 
-- Revert the strict session binding patch in the previous release as it was causing more problems than it fixed. A better approach will be worked on in the future.
-- Make localization failures non-fatal. Missing translations (including through fallback languages) will show the message ID instead, so if you see underscored_messages_like_this then there's something missing in the catalogs.
+## v1.29.0-pre1: Y'mhitra Rhul
+
+This is a fairly minor release. The biggest improvements are in the WebAssembly department under the "Performance" header.
+
+The strict session binding patch has been reverted as it has caused more issues than it fixed. A future approach will be opt-in in the policy file.
+
+### Sponsors
+
 - Add Pawb Social LLC to the README and documentation Gold Tier sponsors and add a repository skill for sponsor logo submissions.
+
+### Localization
+
 - Add Slovak (sk) localization.
 
 ### Performance
@@ -30,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `--preserve-referer-query-param`, visits from Google, Bing, DuckDuckGo, Yahoo and Ecosia are now tagged as `<engine> / organic`: `utm_source` is set to the engine name (except for Ecosia, whose source is set to `ecosia.org`, matching Google Analytics) and `utm_medium` is set to `organic` instead of `referral`.
 - Anubis now also leaves the post-challenge redirect URL alone when it contains `gbraid` or `wbraid`, in addition to other parameters that carry campaign or referrer attribution.
 - The wasm2js flow now properly updates the progress bar.
+- Revert the strict session binding patch in the previous release as it was causing more problems than it fixed. A better approach will be worked on in the future.
+- Make localization failures non-fatal. Missing translations (including through fallback languages) will show the message ID instead, so if you see underscored_messages_like_this then there's something missing in the catalogs.
 
 ### Security
 
