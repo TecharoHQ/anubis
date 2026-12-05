@@ -95,6 +95,8 @@ cidranger
 ckie
 clampip
 CLAUDE
+clearsign
+clearsigned
 cloudflare
 cloudsolutions
 Codespaces
@@ -427,6 +429,7 @@ pagegen
 palemoon
 Pangu
 Papalymo
+paplay
 paranoidly
 parseable
 passthrough
@@ -679,6 +682,7 @@ Yda
 yeet
 yeetfile
 yourdomain
+yubikey
 yyz
 Zenos
 zizmor
