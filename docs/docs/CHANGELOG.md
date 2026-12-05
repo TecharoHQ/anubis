@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `--preserve-referer-query-param`, visits from Google, Bing, DuckDuckGo, Yahoo and Ecosia are now tagged as `<engine> / organic`: `utm_source` is set to the engine name (except for Ecosia, whose source is set to `ecosia.org`, matching Google Analytics) and `utm_medium` is set to `organic` instead of `referral`.
 - Anubis now also leaves the post-challenge redirect URL alone when it contains `gbraid` or `wbraid`, in addition to other parameters that carry campaign or referrer attribution.
 - The wasm2js flow now properly updates the progress bar.
+- Log the Open Graph settings in effect at startup instead of the command-line flag values.
 
 ### Security
 
