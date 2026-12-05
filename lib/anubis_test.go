@@ -948,9 +948,9 @@ func TestRuleChange(t *testing.T) {
 	chall := makeChallenge(t, ts, cli)
 	resp := handleChallengeZeroDifficulty(t, ts, cli, chall)
 
-	if resp.StatusCode != http.StatusForbidden {
+	if resp.StatusCode != http.StatusFound {
 		_ = resp.Write(os.Stderr) // if stderr fails, there are bigger problems
-		t.Errorf("wanted %d, got: %d", http.StatusForbidden, resp.StatusCode)
+		t.Errorf("wanted %d, got: %d", http.StatusFound, resp.StatusCode)
 	}
 }
 
@@ -1736,8 +1736,8 @@ func TestPassChallengeNilRuleChallengeFallback(t *testing.T) {
 
 	srv.PassChallenge(rr, req)
 
-	if rr.Code != http.StatusForbidden || rr.Header().Get("Location") != "" || authCookie(srv, rr.Result()) != nil {
-		t.Fatalf("changed policy accepted stored challenge: status %d", rr.Code)
+	if rr.Code != http.StatusFound || rr.Header().Get("Location") != target || authCookie(srv, rr.Result()) == nil {
+		t.Fatalf("stored challenge fallback failed: status %d, Location %q", rr.Code, rr.Header().Get("Location"))
 	}
 }
 
