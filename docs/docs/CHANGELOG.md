@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Silence USE_SIMPLIFIED_EXPLANATION warning in default configuration. This flag is deprecated, remove it from your command line and/or environment. 
+
 <!-- This changes the project to: -->
 
 - Revert the strict session binding patch in the previous release as it was causing more problems than it fixed. A better approach will be worked on in the future.
