@@ -10,7 +10,7 @@ TARGET="./var/${GIT_VERSION}"
 
 echo "Releasing ${GIT_VERSION}"
 
-if [[ "${VERSION}" != "${GIT_VERSION}" ]]; then
+if [[ "${VERSION}" != "${GIT_VERSION#v}" ]]; then
 	echo "[!] VERSION file has ${VERSION} but it does not match ${GIT_VERSION}. I hope you know what you're doing."
 fi
 
