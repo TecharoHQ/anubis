@@ -33,7 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-Anubis releases are now signed using the GPG key [`6E0A732DA389BD84A94671A950DECCC1CAFDD9B6`](./developer/crypto/package-signing-2026-12-05.asc). For more information about how Anubis uses GPG, please see the [Cryptography assets for the Anubis project](./developer/crypto/) page in the documentation.
+- Anubis releases are now signed using the GPG key [`6E0A732DA389BD84A94671A950DECCC1CAFDD9B6`](./developer/crypto/package-signing-2026-12-05.asc). For more information about how Anubis uses GPG, please see the [Cryptography assets for the Anubis project](./developer/crypto/) page in the documentation.
+- Instead of signing each release asset individually, the Blake2b, sha256, and sha512 checksums of all release assets are clearsigned using the aforementioned GPG key in `DIGEST.b2sum`, `DIGEST.sha256`, and `DIGEST.sha512` files.
 
 #### golang.org/x/net -> v0.62.0 for CVE-2026-97045, CVE-2026-78661
 
