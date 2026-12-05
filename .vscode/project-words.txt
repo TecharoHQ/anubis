@@ -96,6 +96,7 @@ ckie
 clampip
 CLAUDE
 clearsign
+clearsigned
 cloudflare
 cloudsolutions
 Codespaces
