@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+Anubis releases are now signed using the GPG key [`6E0A732DA389BD84A94671A950DECCC1CAFDD9B6`](./developer/crypto/package-signing-2026-12-05.asc). For more information about how Anubis uses GPG, please see the [Cryptography assets for the Anubis project](./developer/crypto/) page in the documentation.
+
 #### golang.org/x/net -> v0.62.0 for CVE-2026-97045, CVE-2026-78661
 
 Bump [golang.org/x/net](https://pkg.go.dev/golang.org/x/net) to [v0.62.0](https://github.com/golang/net/releases/tag/v0.62.0) in response to the following security advisories:
