@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 <!-- This changes the project to: -->
+* Add OpenBSD (relayd+httpd) environment example
 
 - Revert the strict session binding patch in the previous release as it was causing more problems than it fixed. A better approach will be worked on in the future.
 - Make localization failures non-fatal. Missing translations (including through fallback languages) will show the message ID instead, so if you see underscored_messages_like_this then there's something missing in the catalogs.
