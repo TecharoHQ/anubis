@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- iplist2rule writes to stdout if output filename is absent ([#1836](https://github.com/TecharoHQ/anubis/pull/1836))
+
 <!-- This changes the project to: -->
 
 - Revert the strict session binding patch in the previous release as it was causing more problems than it fixed. A better approach will be worked on in the future.
