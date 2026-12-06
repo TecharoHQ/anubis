@@ -197,3 +197,13 @@ func TestChallengeExtensionUnknownFailsPolicyLoad(t *testing.T) {
 		t.Fatalf("wanted %v, got: %v", ErrUnknownChallengeExtension, err)
 	}
 }
+
+func TestBrowserChallengeExtensionsRegistered(t *testing.T) {
+	for _, name := range []string{"css-image", "image-answer", "module-chain", "svg-answer", "worker-handshake"} {
+		t.Run(name, func(t *testing.T) {
+			if _, ok := extension.Get(name); !ok {
+				t.Fatalf("browser challenge extension %q is not registered", name)
+			}
+		})
+	}
+}
