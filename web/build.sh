@@ -41,6 +41,16 @@ cp ../lib/localization/locales/*.json static/locales/
 
 shopt -s nullglob globstar
 
+# HashX's emitter uses BigInt (ES2020). Chrome 66 parses the main bundle, so a
+# BigInt literal there would be a syntax error for everyone. Keep it separate
+# and load it only when the engine supports BigInt.
+mkdir -p static/js/lib
+esbuild js/lib/hashx-jit.mjs --sourcemap --bundle --minify --target=es2020 \
+	--format=esm --outfile=static/js/lib/hashx-jit.mjs --banner:js="$LICENSE"
+gzip -f -k -n static/js/lib/hashx-jit.mjs
+zstd -f -k --ultra -22 static/js/lib/hashx-jit.mjs
+brotli -fZk static/js/lib/hashx-jit.mjs
+
 for file in js/*.ts js/worker/*.ts; do
 	out="static/${file}"
 	if [[ "$file" == *.ts ]]; then
