@@ -58,7 +58,7 @@
   "js_done_took": "সময় লেগেছে",
   "js_iterations": "ইটারেশন",
   "js_finished_reading": "পড়া শেষ। এগিয়ে যান →",
-  "js_calculation_error": "হিসাব করতে समस्या হয়েছে!",
+  "js_calculation_error": "হিসাব করতে সমস্যা হয়েছে!",
   "js_calculation_error_msg": "চ্যালেঞ্জের হিসাব করা যায়নি:",
   "script_load_error": "Anubis-এর JavaScript লোড হয়নি। সার্ভারে অতিরিক্ত চাপ থাকতে পারে। পেজটি রিলোড করে আবার চেষ্টা করুন।"
 }
