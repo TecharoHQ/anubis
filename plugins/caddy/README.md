@@ -1,36 +1,34 @@
 # caddy-anubis
 
-caddy-anubis is a plugin that loads anubis for requests in order to slow down AI and Scraper traffic from destroying infrastucture.
+caddy-anubis is a caddy module that loads anubis as a middleware. [@daegalus' codebase](https://github.com/daegalus/caddy-anubis) is the origin of the current implementation, and new configuration options were added.
 
-I consider this current implementation more of a Proof-of-Concept. I am not sure how stable or well it works. This is my first Caddy plugin. I do not currently recommend it for production usage.
+## Usage
 
-If you have experience with Caddy plugins, or see obvious issues in my code, feel free to open PRs or reach out to me.
+Just add an `anubis` directive inside any `route` directive.
 
-## Known Issues
+There is an optional `target` field to do a temporary (302) redirect to another url. Without it, anubis executes the next directive.
 
-- One major issue is the very first request after a Caddy start or restart, takes like 5 seconds till anubis kicks in. All subsequent requests, even after clearing cookies, are near instant.
-
-## Current usage
-
-Just add an `anubis` to your caddyfile in the block you want the protection. currently I have not seen it work properly inside a `route` or `handler` block. But it works outside of those.
-
-There is an optional `target` field you can set if you want to force the redirect elsewhere. It does a 302 redirect.
-
-Example (also check the caddyfile in this repo, it is used for testing):
+Example:
 
 ```caddy
 
 :80 {
-  anubis
+	route {
+	    anubis
+  
+	    # or
 
-  # or 
-
-  anubis {
-    target https://qwant.com
-  }
+	    anubis {
+		   target https://qwant.com
+	    }
+		
+		root /web
+		file_server
+		try_files {path} index.html
+	}
 }
 ```
 
 ## Credits
 
-- [anubis](https://github.com/TecharoHQ/anubis) - the project that started all of this.
+- [@daegalus' caddy-anubis](https://github.com/daegalus/caddy-anubis), the caddy module that was used as a base.
