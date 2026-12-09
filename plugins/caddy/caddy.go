@@ -1,5 +1,0 @@
-package caddy
-
-func init() {
-
-}

@@ -1,0 +1,18 @@
+:8080 {
+	request_header +X-Real-IP {remote_host}
+	request_header +X-Forwarded-For {remote_host}
+	route {
+		anubis
+
+		root web/
+		file_server
+		try_files {path} /index.html
+	}
+}
+
+:8181 {
+      route {
+      	    anubis
+	    respond "Well done! Headers were set by middleware"
+      }
+}
