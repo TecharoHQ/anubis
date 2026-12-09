@@ -30,6 +30,7 @@ var ctxNextKey ctxKey
 type AnubisMiddleware struct {
 	Target               *string        `json:"target,omitempty"`
 	ServeRobotsTxt       *bool          `json:"serve_robots_txt,omitempty"`
+	Difficulty           *int           `json:"difficulty,omitempty"`
 	CookieDomain         *string        `json:"cookie_domain,omitempty"`
 	CookieDynamicDomain  *bool          `json:"cookie_dynamic_domain,omitempty"`
 	CookieExpirationTime *time.Duration `json:"cookie_expiration_time,omitempty"`
@@ -56,10 +57,14 @@ func (m *AnubisMiddleware) Provision(ctx caddy.Context) error {
 	m.logger = ctx.Logger().Named("anubis")
 	m.logger.Debug("Anubis middleware provisioning")
 
-	policy, err := libanubis.LoadPoliciesOrDefault(ctx.Context, "", anubis.DefaultDifficulty, "INFO", false)
+	difficulty := get_or_default(m.Difficulty, anubis.DefaultDifficulty)
+
+	policy, err := libanubis.LoadPoliciesOrDefault(ctx.Context, "", difficulty, "INFO", false)
 	if err != nil {
 		return err
 	}
+
+	m.logger.Debug("Difficulty " + strconv.FormatInt(int64(policy.Bots[0].Challenge.Difficulty), 10))
 
 	m.AnubisPolicy = policy
 
@@ -142,6 +147,17 @@ func (m *AnubisMiddleware) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 			if err != nil {
 				return err
 			}
+		case "difficulty":
+			err := unmarshalArg(d, &m.Difficulty, func(x string) (int, error) {
+				v, err := strconv.ParseInt(x, 10, 64)
+				if err == nil {
+					return int(v), nil
+				}
+				return 0, err
+			})
+			if err != nil {
+				return err
+			}
 		case "cookie_domain":
 			unmarshalStringArg(d, &m.CookieDomain)
 		case "cookie_dynamic_domain":
@@ -158,7 +174,6 @@ func (m *AnubisMiddleware) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 				return err
 			}
 			time_duration := time.Duration(*time_seconds * 1000_000)
-			caddy.Log().Warn("Cookie expiration time parsed " + strconv.FormatInt(int64(time_duration), 10))
 			m.CookieExpirationTime = &time_duration
 
 		case "cookie_partitioned":

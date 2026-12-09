@@ -4,6 +4,7 @@
 	route {
 		anubis {
 			serve_robots_txt true
+			difficulty 4
 		}
 
 		root web/
