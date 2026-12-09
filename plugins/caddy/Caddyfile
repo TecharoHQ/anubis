@@ -2,7 +2,9 @@
 	request_header +X-Real-IP {remote_host}
 	request_header +X-Forwarded-For {remote_host}
 	route {
-		anubis
+		anubis {
+			serve_robots_txt true
+		}
 
 		root web/
 		file_server
@@ -11,8 +13,11 @@
 }
 
 :8181 {
-      route {
-      	    anubis
-	    respond "Well done! Headers were set by middleware"
-      }
+	route {
+		anubis {
+			cookie_http_only false
+			cookie_expiration_time 64800
+		}
+		respond "Well done! Headers were set by middleware"
+	}
 }
