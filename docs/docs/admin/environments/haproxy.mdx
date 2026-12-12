@@ -94,9 +94,19 @@ import advancedAnubisPolicy from "!!raw-loader!./haproxy/advanced-config-policy.
 
 <CodeBlock language="yaml">{advancedAnubisPolicy}</CodeBlock>
 
-The HAProxy config file may look like this:
+The HAProxy config file may look like this, for versions 3.4 and prior:
 
 import advancedHAProxy from "!!raw-loader!./haproxy/advanced-haproxy.cfg";
+
+For HAProxy versions 3.5 and later, where the `jwt_verify()` function was renamed to `jwt_verify_secret()`:
+
+:::note
+
+The behavior of the `chroot` configuration directive has changed in HAProxy 3.5. This configuration snippet relies on local domain sockets used by Anubis and your backends being accessible to HAProxy. You may need to specify `chroot /` in the `global` configuration section if no `chroot` directive exists in your configuration when upgrading to HAProxy 3.5 or later. Consult the HAProxy release notes and documentation for details.
+
+:::
+
+import advancedHAProxy35 from "!!raw-loader!./haproxy/advanced-haproxy-35.cfg";
 
 <CodeBlock language="haproxy">{advancedHAProxy}</CodeBlock>
 
