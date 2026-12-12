@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 <!-- This changes the project to: -->
+### Fixed
+
+- Update stale default in docs for COOKIE_PARTITIONED
 
 ## v1.29.0: Y'mhitra Rhul
 
