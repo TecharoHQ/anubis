@@ -31,6 +31,12 @@ flowchart LR
 
 Your Anubis env file configuration may look like this:
 
+:::note
+
+The behavior of the `chroot` configuration directive changed in HAProxy 3.5. This configuration snippet relies on Anubis's local domain socket being accessible to HAProxy. You may need to specify `chroot /` in the `global` configuration section if no `chroot` directive exists in your configuration when upgrading to HAProxy 3.5 or later. Consult the HAProxy release notes and documentation for details.
+
+:::
+
 import simpleAnubis from "!!raw-loader!./haproxy/simple-config.env";
 
 <CodeBlock language="bash">{simpleAnubis}</CodeBlock>
