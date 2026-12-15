@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 )
 
 var (
@@ -11,13 +12,15 @@ var (
 	ErrInvalidLoggingSink       = errors.New("config.Logging: invalid sink")
 	ErrInvalidLoggingFileConfig = errors.New("config.LoggingFileConfig: invalid parameters")
 	ErrOutOfRange               = errors.New("config: error out of range")
+	ErrSensitiveRequestHeader   = errors.New("config.Logging: request header may contain sensitive information")
 )
 
 type Logging struct {
-	Sink       string             `json:"sink"`       // Logging sink, either "stdio" or "file"
-	Level      *slog.Level        `json:"level"`      // Log level, if set supersedes the level in flags
-	Parameters *LoggingFileConfig `json:"parameters"` // Logging parameters, to be dynamic in the future
-	LogASN     bool               `json:"asn" yaml:"asn"`
+	Sink           string             `json:"sink"`       // Logging sink, either "stdio" or "file"
+	Level          *slog.Level        `json:"level"`      // Log level, if set supersedes the level in flags
+	Parameters     *LoggingFileConfig `json:"parameters"` // Logging parameters, to be dynamic in the future
+	LogASN         bool               `json:"asn" yaml:"asn"`
+	RequestHeaders []string           `json:"request_headers" yaml:"request_headers"` // List of request headers that will be included in the logs
 }
 
 const (
@@ -41,6 +44,14 @@ func (l *Logging) Valid() error {
 		}
 	default:
 		errs = append(errs, fmt.Errorf("%w: sink %s is unknown to me", ErrInvalidLoggingSink, l.Sink))
+	}
+
+	for _, h := range l.RequestHeaders {
+		h = strings.ToLower(strings.TrimSpace(h))
+		switch h {
+		case "cookie", "set-cookie", "authorization", "proxy-authorization", "x-api-key":
+			errs = append(errs, fmt.Errorf("%w: %s", ErrSensitiveRequestHeader, h))
+		}
 	}
 
 	if len(errs) != 0 {

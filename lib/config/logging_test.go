@@ -89,6 +89,13 @@ func TestLoggingValid(t *testing.T) {
 			},
 			want: ErrOutOfRange,
 		},
+		{
+			name: "sensitive request header",
+			input: &Logging{
+				RequestHeaders: []string{"Cookie"},
+			},
+			want: ErrSensitiveRequestHeader,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			err := tt.input.Valid()
