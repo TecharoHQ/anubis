@@ -14,7 +14,7 @@ import (
 func TestInvalidClientIP(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	i, err := New(&config.Honeypot{}, memory.New(ctx), slog.Default())
+	i, err := New(&config.Honeypot{}, memory.New(ctx), slog.Default(), []string{})
 	if err != nil {
 		t.Fatal(err)
 	}

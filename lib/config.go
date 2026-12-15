@@ -215,7 +215,7 @@ func New(opts Options) (*Server, error) {
 	registerWithPrefix("/", http.HandlerFunc(result.maybeReverseProxyOrPage), "")
 
 	if opts.Policy.Honeypot != nil && opts.Policy.Honeypot.Enabled {
-		mazeGen, err := naive.New(opts.Policy.Honeypot, result.store, result.logger)
+		mazeGen, err := naive.New(opts.Policy.Honeypot, result.store, result.logger, opts.Policy.RequestHeaders)
 		if err == nil {
 			registerWithPrefix(anubis.APIPrefix+"honeypot/{id}/{stage}", internal.NoStoreCache(mazeGen), http.MethodGet)
 

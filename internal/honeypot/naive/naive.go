@@ -14,6 +14,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/TecharoHQ/anubis/internal"
@@ -44,7 +45,7 @@ var titles string
 //go:embed affirmations.txt
 var affirmations string
 
-func New(cfg *config.Honeypot, st store.Interface, lg *slog.Logger) (*Impl, error) {
+func New(cfg *config.Honeypot, st store.Interface, lg *slog.Logger, reqHeaders []string) (*Impl, error) {
 	affirmation, err := spintax.Parse(affirmations)
 	if err != nil {
 		return nil, fmt.Errorf("can't parse affirmations: %w", err)
@@ -139,6 +140,7 @@ func New(cfg *config.Honeypot, st store.Interface, lg *slog.Logger) (*Impl, erro
 		body:          body,
 		title:         title,
 		lg:            lg.With("component", "honeypot/naive"),
+		reqHeaders:    reqHeaders,
 		fout:          fout,
 		foutBundler:   foutBundler,
 	}, nil
@@ -150,6 +152,7 @@ type Impl struct {
 	uaWeight      store.JSON[int]
 	networkWeight store.JSON[int]
 	lg            *slog.Logger
+	reqHeaders    []string
 	fout          *os.File
 	foutBundler   *bundler.Bundler[string]
 
@@ -218,6 +221,14 @@ func (i *Impl) makeTitle() string {
 func (i *Impl) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	t0 := time.Now()
 	lg := internal.GetRequestLogger(i.lg, r)
+
+	if len(i.reqHeaders) > 0 {
+		attrs := make([]any, 0, len(i.reqHeaders))
+		for _, h := range i.reqHeaders {
+			attrs = append(attrs, slog.String(h, strings.Join(r.Header.Values(h), ",")))
+		}
+		lg = lg.With(slog.Group("headers", attrs...))
+	}
 
 	id := r.PathValue("id")
 	if id == "" {
