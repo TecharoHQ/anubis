@@ -39,6 +39,7 @@ func TestLocalizationService(t *testing.T) {
 		"sv":    "Laddar...",
 		"bg":    "Зареждане...",
 		"sk":    "Načítava sa...",
+		"bn":    "লোড হচ্ছে...",
 	}
 
 	var keys []string
