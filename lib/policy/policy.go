@@ -65,6 +65,7 @@ type ParsedConfig struct {
 	Metrics           *config.Metrics
 	GeoIP             *geoip.DB
 	LogASN            bool
+	RequestHeaders    []string
 	NeedJA4H          bool
 }
 
@@ -129,6 +130,11 @@ func ParseConfig(ctx context.Context, fin io.Reader, fname string, defaultDiffic
 
 	if result.LogASN && !result.GeoIP.HasASN() {
 		lg.WarnContext(ctx, "logging.asn is enabled but no geoip ASN database is configured; ASN logging and metrics will be skipped. Please configure geoip.asn in your policy file")
+	}
+
+	for _, h := range c.Logging.RequestHeaders {
+		h = strings.TrimSpace(strings.ToLower(h))
+		result.RequestHeaders = append(result.RequestHeaders, h)
 	}
 
 	stFac, ok := store.Get(c.Store.Backend)

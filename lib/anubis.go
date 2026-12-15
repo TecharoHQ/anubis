@@ -129,6 +129,14 @@ func (s *Server) getRequestLogger(r *http.Request) (*slog.Logger, *http.Request)
 		}
 	}
 
+	if len(s.policy.RequestHeaders) > 0 {
+		attrs := make([]any, 0, len(s.policy.RequestHeaders))
+		for _, h := range s.policy.RequestHeaders {
+			attrs = append(attrs, slog.String(h, strings.Join(r.Header.Values(h), ",")))
+		}
+		lg = lg.With(slog.Group("headers", attrs...))
+	}
+
 	return lg, r
 }
 

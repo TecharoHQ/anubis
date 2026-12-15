@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- This changes the project to: -->
 
+- Add option to [include request headers in the logs](./admin/policies.mdx#logging-management).
+
 ## v1.29.0: Y'mhitra Rhul
 
 This is a fairly minor release. The biggest improvements are in the WebAssembly department under the "Performance" header.
