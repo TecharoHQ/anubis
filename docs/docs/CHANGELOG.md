@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Localization
+
+- Update Nynorsk (nn) localization.
+
 <!-- This changes the project to: -->
 
 ## v1.29.0: Y'mhitra Rhul
