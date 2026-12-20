@@ -53,7 +53,7 @@ type TargetOptions struct {
 
 func NewOGTagCache(target string, conf config.OpenGraph, backend store.Interface, targetOpts TargetOptions) *OGTagCache {
 	// Predefined approved tags and prefixes
-	defaultApprovedTags := []string{"description", "keywords", "author"}
+	defaultApprovedTags := []string{"description", "keywords", "author", "theme-color"}
 	defaultApprovedPrefixes := []string{"og:", "twitter:", "fediverse:"}
 
 	var parsedTargetURL *url.URL
