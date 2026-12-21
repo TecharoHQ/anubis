@@ -33,7 +33,7 @@ type ASNChecker struct {
 	hash string
 }
 
-func (asnc *ASNChecker) Check(r *http.Request) (bool, error) {
+func (asnc *ASNChecker) Check(r *checker.RequestMetadata) (bool, error) {
 	addr, err := netip.ParseAddr(r.Header.Get("X-Real-IP"))
 	if err != nil {
 		return false, nil
@@ -46,6 +46,15 @@ func (asnc *ASNChecker) Check(r *http.Request) (bool, error) {
 
 	_, ok = asnc.asns[asn]
 	return ok, nil
+}
+
+func (asnc *ASNChecker) CheckHTTPRequest(r *http.Request) (bool, error) {
+	meta, err := checker.MetadataFromRequest(r)
+	if err != nil {
+		// Always fail
+		return false, err
+	}
+	return asnc.Check(meta)
 }
 
 func (asnc *ASNChecker) Hash() string {
@@ -75,7 +84,7 @@ type GeoIPChecker struct {
 	hash      string
 }
 
-func (gipc *GeoIPChecker) Check(r *http.Request) (bool, error) {
+func (gipc *GeoIPChecker) Check(r *checker.RequestMetadata) (bool, error) {
 	addr, err := netip.ParseAddr(r.Header.Get("X-Real-IP"))
 	if err != nil {
 		return false, nil

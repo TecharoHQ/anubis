@@ -12,6 +12,7 @@ import (
 
 	"github.com/TecharoHQ/anubis"
 	libanubis "github.com/TecharoHQ/anubis/lib"
+	"github.com/dropmorepackets/haproxy-go/spop"
 	"github.com/mxschmitt/playwright-go"
 )
 
@@ -60,11 +61,11 @@ func TestPlaywrightBlobWorkerBlockedByCSP(t *testing.T) {
 		{name: "argon2id", policyFname: "testdata/wasm-argon2id.yaml"},
 	} {
 		t.Run(cs.name, func(t *testing.T) {
-			anubisURL := spawnAnubisWithPolicy(t, cs.policyFname, "", blobBlockingCSP)
+			anubisInfo := spawnAnubisWithPolicy(t, cs.policyFname, anubisTestOptions{csp: blobBlockingCSP})
 
 			for _, typ := range []playwright.BrowserType{pw.Chromium, pw.Firefox, pw.WebKit} {
 				t.Run(typ.Name(), func(t *testing.T) {
-					mustSolveChallenge(t, typ, anubisURL)
+					mustSolveChallenge(t, typ, anubisInfo.URL)
 				})
 			}
 		})
@@ -94,11 +95,11 @@ func TestPlaywrightWASMAlgorithms(t *testing.T) {
 
 	for _, algorithm := range []string{"sha256", "hashx", "argon2id"} {
 		t.Run(algorithm, func(t *testing.T) {
-			anubisURL := spawnAnubisWithPolicy(t, "testdata/wasm-"+algorithm+".yaml", "", "")
+			anubisInfo := spawnAnubisWithPolicy(t, "testdata/wasm-"+algorithm+".yaml", anubisTestOptions{})
 
 			for _, typ := range []playwright.BrowserType{pw.Chromium, pw.Firefox, pw.WebKit} {
 				t.Run(typ.Name(), func(t *testing.T) {
-					mustSolveChallenge(t, typ, anubisURL)
+					mustSolveChallenge(t, typ, anubisInfo.URL)
 				})
 			}
 		})
@@ -163,7 +164,7 @@ const challengeSolveTimeout = 30 * time.Second
 // be unable to spawn.
 //
 // If you set no csp value, no Content-Security-Policy is injected.
-func spawnAnubisWithCSP(t *testing.T, options test.anubisTestOptions) string {
+func spawnAnubisWithCSP(t *testing.T, options anubisTestOptions) anubisConnectionInfo {
 	t.Helper()
 
 	return spawnAnubisWithPolicy(t, "", options)
@@ -172,7 +173,7 @@ func spawnAnubisWithCSP(t *testing.T, options test.anubisTestOptions) string {
 // spawnAnubisWithPolicy is spawnAnubisWithCSP with control over which policy
 // file Anubis loads, so that tests can pin the challenge algorithm. An empty
 // policyFname loads the default policy, which issues "fast" challenges.
-func spawnAnubisWithPolicy(t *testing.T, policyFname, options test.anubisTestOptions) string {
+func spawnAnubisWithPolicy(t *testing.T, policyFname string, options anubisTestOptions) anubisConnectionInfo {
 	t.Helper()
 
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -225,12 +226,12 @@ func spawnAnubisWithPolicy(t *testing.T, policyFname, options test.anubisTestOpt
 		Config:   &http.Server{Handler: handler},
 	}
 	ts.Start()
-	connInfo := test.anubisConnectionInfo{
+	connInfo := anubisConnectionInfo{
 		URL: ts.URL,
 	}
 
 	if options.enableSPOE {
-		spoe := &libanubis.SpoeOptions{Server: handler}
+		spoe := &libanubis.SpoeOptions{Server: s}
 
 		listener, err := net.Listen("tcp", ":0")
 		if err != nil {
@@ -246,7 +247,6 @@ func spawnAnubisWithPolicy(t *testing.T, policyFname, options test.anubisTestOpt
 
 		go agent.Serve(listener)
 	}
-
 
 	t.Log(connInfo.URL)
 

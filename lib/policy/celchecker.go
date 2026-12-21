@@ -2,8 +2,8 @@ package policy
 
 import (
 	"fmt"
-	"net/http"
 	"net/url"
+	"strconv"
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
@@ -43,7 +43,7 @@ func (cc *CELChecker) Hash() string {
 }
 
 func (cc *CELChecker) Check(r *checker.RequestMetadata) (bool, error) {
-	result, _, err := cc.program.ContextEval(r.Context(), &CELRequest{r, cc.subRequestMode})
+	result, _, err := cc.program.ContextEval(r.Context, &CELRequest{r, cc.subRequestMode})
 
 	if err != nil {
 		return false, err

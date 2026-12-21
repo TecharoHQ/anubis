@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/TecharoHQ/anubis/lib/policy/checker"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/TecharoHQ/anubis/lib/policy/checker"
 
 	"github.com/TecharoHQ/anubis"
 	"github.com/TecharoHQ/anubis/data"
@@ -854,7 +855,13 @@ func TestDownstreamAnubisHeadersAreAuthoritative(t *testing.T) {
 					req.Header.Set("Connection", "keep-alive, x-anubis-rule, X-Anubis-Status")
 				}
 
-				cr, _, err := srv.check(req, srv.logger)
+				meta, err := checker.MetadataFromRequest(req)
+				if err != nil {
+					// Always fail
+					t.Fatalf("MetadataFromRequest failed, err=%v", err)
+				}
+
+				cr, _, err := srv.check(meta, srv.logger)
 				if err != nil {
 					t.Fatal(err)
 				}

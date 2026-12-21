@@ -3,6 +3,7 @@ package policy
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"regexp"
@@ -160,7 +161,7 @@ func (pc *PathChecker) Check(r *checker.RequestMetadata) (bool, error) {
 		}
 	}
 
-	if pc.regexp.MatchString(pathForPolicy(r.URL.Path)) {
+	if pc.regexp.MatchString(pathForPolicy(r.Path)) {
 		return true, nil
 	}
 

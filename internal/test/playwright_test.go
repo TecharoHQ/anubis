@@ -18,8 +18,6 @@ package test
 import (
 	"flag"
 	"fmt"
-	"github.com/dropmorepackets/haproxy-go/spop"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -612,5 +610,5 @@ type anubisConnectionInfo struct {
 }
 
 func spawnAnubisWithOptions(t *testing.T, options anubisTestOptions) anubisConnectionInfo {
-	return spawnAnubisWithCSP(t, basePrefix, "")
+	return spawnAnubisWithCSP(t, options)
 }

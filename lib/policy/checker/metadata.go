@@ -2,7 +2,6 @@ package checker
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -16,18 +15,12 @@ type RequestMetadata struct {
 	Query      url.Values
 	Header     http.Header
 	Proto      string
+	Request    *http.Request
 }
 
 func MetadataFromRequest(r *http.Request) (*RequestMetadata, error) {
-	host := r.Header.Get("X-Real-Ip")
-	if host == "" {
-		return &RequestMetadata{}, fmt.Errorf("[misconfiguration] X-Real-Ip header is not set")
-	}
-
+	host := r.Header.Get("X-Real-IP")
 	addr := net.ParseIP(host)
-	if addr == nil {
-		return &RequestMetadata{}, fmt.Errorf("[misconfiguration] %q is not an IP address", addr)
-	}
 
 	meta := RequestMetadata{
 		Context:    r.Context(),
@@ -36,6 +29,7 @@ func MetadataFromRequest(r *http.Request) (*RequestMetadata, error) {
 		Path:       r.URL.Path,
 		Query:      r.URL.Query(),
 		Header:     r.Header,
+		Request:    r,
 	}
 
 	return &meta, nil

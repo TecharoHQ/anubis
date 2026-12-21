@@ -13,8 +13,9 @@ type Mock struct {
 	hash   string
 }
 
-func (m Mock) Check(r *RequestMetadata) (bool, error) { return m.result, m.err }
-func (m Mock) Hash() string                           { return m.hash }
+func (m Mock) Check(r *RequestMetadata) (bool, error)         { return m.result, m.err }
+func (m Mock) CheckHTTPRequest(r *http.Request) (bool, error) { return m.result, m.err }
+func (m Mock) Hash() string                                   { return m.hash }
 
 func TestListCheck_AndSemantics(t *testing.T) {
 	req, _ := http.NewRequest(http.MethodGet, "http://example.com", nil)

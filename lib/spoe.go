@@ -4,12 +4,13 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"github.com/TecharoHQ/anubis/lib/policy/checker"
 	"log/slog"
 	"net/http"
 	"net/textproto"
 	"net/url"
 	"strings"
+
+	"github.com/TecharoHQ/anubis/lib/policy/checker"
 
 	"github.com/TecharoHQ/anubis"
 	"github.com/TecharoHQ/anubis/lib/config"
@@ -62,7 +63,6 @@ func (spoe *SpoeOptions) SpoeHandler(ctx context.Context, w *encoding.ActionWrit
 		switch name {
 		case "cookie":
 			cookie = string(k.ValueBytes())
-			break
 		case "path":
 			value := string(k.ValueBytes())
 			// we are (ab)using url to parse the path here, as it makes our life easier than doing it ourselves
@@ -74,7 +74,6 @@ func (spoe *SpoeOptions) SpoeHandler(ctx context.Context, w *encoding.ActionWrit
 			}
 			metadata.Path = parsedUrl.Path
 			metadata.Query = parsedUrl.Query()
-			break
 		case "headers":
 			headers, err := parseHeaders(k.ValueBytes())
 			if err != nil {
@@ -83,10 +82,8 @@ func (spoe *SpoeOptions) SpoeHandler(ctx context.Context, w *encoding.ActionWrit
 				return
 			}
 			metadata.Header = headers
-			break
 		case "method":
 			metadata.Method = string(k.ValueBytes())
-			break
 		case "remote_addr":
 			value := k.ValueBytes()
 			if len(value) != 4 && len(value) != 16 {
@@ -95,7 +92,6 @@ func (spoe *SpoeOptions) SpoeHandler(ctx context.Context, w *encoding.ActionWrit
 				return
 			}
 			metadata.RemoteAddr = value
-			break
 		case "proto":
 			metadata.Proto = string(k.ValueBytes())
 		}

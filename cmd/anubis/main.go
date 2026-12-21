@@ -94,8 +94,8 @@ var (
 
 	preserveRefererQueryParam = flag.Bool("preserve-referer-query-param", false, "if true, appends the original external Referer host as utm_source/utm_medium query parameters to the post-challenge redirect URL, for analytics tools that rely on document.referrer or UTM tags instead of the HTTP Referer header. Well-known search engines are tagged as <engine> / organic. See https://github.com/TecharoHQ/anubis/issues/1596")
 
-	spoeBind             = flag.String("spoe-bind", "", "if set, start haproxy SPOE server and bind to specified address")
-	spoeBindNetwork      = flag.String("spoe-bind-network", "tcp", "network family to bind SPOE to, e.g. unix, tcp")
+	spoeBind        = flag.String("spoe-bind", "", "if set, start haproxy SPOE server and bind to specified address")
+	spoeBindNetwork = flag.String("spoe-bind-network", "tcp", "network family to bind SPOE to, e.g. unix, tcp")
 )
 
 func keyFromHex(value string) (ed25519.PrivateKey, error) {

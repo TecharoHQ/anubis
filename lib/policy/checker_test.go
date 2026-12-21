@@ -2,9 +2,10 @@ package policy
 
 import (
 	"errors"
-	"github.com/TecharoHQ/anubis/lib/policy/checker"
 	"net/http"
 	"testing"
+
+	"github.com/TecharoHQ/anubis/lib/policy/checker"
 )
 
 func TestRemoteAddrChecker(t *testing.T) {
@@ -419,7 +420,12 @@ func TestPathChecker_GHSA_6wcg_mqvh_fcvg(t *testing.T) {
 				req.Header.Set("X-Original-Uri", tt.xOriginalURI)
 			}
 
-			got, err := pc.Check(req)
+			meta, err := checker.MetadataFromRequest(req)
+			if err != nil {
+				// Always fail
+				t.Fatalf("MetadataFromRequest(req) unexpected error: %v", err)
+			}
+			got, err := pc.Check(meta)
 			if err != nil {
 				t.Fatalf("Check() unexpected error: %v", err)
 			}
@@ -535,7 +541,11 @@ func TestPathChecker_XForwardedUri(t *testing.T) {
 				req.Header.Set("X-Original-Uri", tt.xOriginalURI)
 			}
 
-			got, err := pc.Check(req)
+			meta, err := checker.MetadataFromRequest(req)
+			if err != nil {
+				t.Fatalf("creating metadata from request failed: %v", err)
+			}
+			got, err := pc.Check(meta)
 			if err != nil {
 				t.Fatalf("Check() unexpected error: %v", err)
 			}

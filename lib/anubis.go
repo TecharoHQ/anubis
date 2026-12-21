@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -334,7 +335,14 @@ func (s *Server) maybeReverseProxy(w http.ResponseWriter, r *http.Request, httpS
 		cookiePath = strings.TrimSuffix(anubis.BasePrefix, "/") + "/"
 	}
 
-	cr, rule, err := s.checkHTTPRequest(r, lg)
+	meta, err := checker.MetadataFromRequest(r)
+	if err != nil {
+		lg.ErrorContext(r.Context(), "metadata extraction failed", "err", err)
+		localizer := localization.GetLocalizer(r)
+		s.respondWithError(w, r, fmt.Sprintf("%s \"maybeReverseProxy\"", localizer.T("internal_server_error")), makeCode(err))
+		return
+	}
+	cr, rule, err := s.check(meta, lg)
 	if err != nil {
 		lg.ErrorContext(r.Context(), "check failed", "err", err)
 		localizer := localization.GetLocalizer(r)
@@ -368,7 +376,7 @@ func (s *Server) maybeReverseProxy(w http.ResponseWriter, r *http.Request, httpS
 		return
 	}
 
-	valid := ValidateCookie(ckie, lg, s, rule, r.URL.Path, r.Header)
+	valid := ValidateCookie(ckie, lg, s, rule, r.URL.Path, r.Header, r.Context())
 	if !valid {
 		s.ClearCookie(w, CookieOpts{Path: cookiePath, Host: r.Host})
 		s.RenderIndex(w, r, cr, rule, httpStatusOnly)
@@ -546,7 +554,19 @@ func (s *Server) MakeChallenge(w http.ResponseWriter, r *http.Request) {
 
 	encoder := json.NewEncoder(w)
 
-	cr, rule, err := s.checkHTTPRequest(r, lg)
+	meta, err := checker.MetadataFromRequest(r)
+	if err != nil {
+		lg.ErrorContext(r.Context(), "metadata extraction failed", "err", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		err := encoder.Encode(struct {
+			Error string `json:"error"`
+		}{
+			Error: fmt.Sprintf("%s \"makeChallenge\"", localizer.T("internal_server_error")),
+		})
+		s.respondWithError(w, r, fmt.Sprintf("%s \"makeChallenge\"", localizer.T("internal_server_error")), makeCode(err))
+		return
+	}
+	cr, rule, err := s.check(meta, lg)
 	if err != nil {
 		lg.ErrorContext(r.Context(), "check failed", "err", err)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -650,7 +670,13 @@ func (s *Server) PassChallenge(w http.ResponseWriter, r *http.Request) {
 	// used by the path checker rule
 	r.URL = redirURL
 
-	cr, rule, err := s.check(r, lg)
+	meta, err := checker.MetadataFromRequest(r)
+	if err != nil {
+		lg.ErrorContext(r.Context(), "metadata extraction failed", "err", err)
+		s.respondWithError(w, r, fmt.Sprintf("%s \"passChallenge\"", localizer.T("internal_server_error")), makeCode(err))
+		return
+	}
+	cr, rule, err := s.check(meta, lg)
 	if err != nil {
 		lg.ErrorContext(r.Context(), "check failed", "err", err)
 		s.respondWithError(w, r, fmt.Sprintf("%s \"passChallenge\"", localizer.T("internal_server_error")), makeCode(err))
@@ -893,10 +919,10 @@ func cr(name string, rule config.Rule, weight int) policy.CheckResult {
 
 // Check evaluates the list of rules, and returns the result
 func (s *Server) check(r *checker.RequestMetadata, lg *slog.Logger) (policy.CheckResult, *policy.Bot, error) {
-	if err := s.policy.ValidateRequestPath(r); err != nil {
+	if err := s.policy.ValidateRequestPath(r.Request); err != nil {
 		return policy.CheckResult{}, nil, err
 	}
-	host := r.Header.Get("X-Real-IP")
+	host := r.Request.Header.Get("X-Real-IP")
 	if host == "" {
 		return decaymap.Zilch[policy.CheckResult](), nil, fmt.Errorf("[misconfiguration] X-Real-IP header is not set")
 	}
@@ -905,7 +931,6 @@ func (s *Server) check(r *checker.RequestMetadata, lg *slog.Logger) (policy.Chec
 	if addr == nil {
 		return decaymap.Zilch[policy.CheckResult](), nil, fmt.Errorf("[misconfiguration] %q is not an IP address", host)
 	}
-
 	weight := 0
 
 	// Ranging by index keeps b from escaping to the heap on every iteration.
@@ -923,8 +948,8 @@ func (s *Server) check(r *checker.RequestMetadata, lg *slog.Logger) (policy.Chec
 				bot := *b
 				return cr("bot/"+b.Name, b.Action, weight), &bot, nil
 			case config.RuleWeigh:
-				lg.DebugContext(r.Context(), "adjusting weight", "name", b.Name, "delta", b.Weight.Adjust)
-				asn, asnDesc := asnFromContext(r.Context())
+				lg.DebugContext(r.Context, "adjusting weight", "name", b.Name, "delta", b.Weight.Adjust)
+				asn, asnDesc := asnFromContext(r.Context)
 				policy.Applications.WithLabelValues("bot/"+b.Name, "WEIGH", asn, asnDesc).Add(1)
 				weight += b.Weight.Adjust
 			}
@@ -934,7 +959,7 @@ func (s *Server) check(r *checker.RequestMetadata, lg *slog.Logger) (policy.Chec
 	for _, t := range s.policy.Thresholds {
 		result, _, err := t.Program.ContextEval(r.Context, &policy.ThresholdRequest{Weight: weight})
 		if err != nil {
-			lg.ErrorContext(r.Context(), "error when evaluating threshold expression", "expression", t.Expression.String(), "err", err)
+			lg.ErrorContext(r.Context, "error when evaluating threshold expression", "expression", t.Expression.String(), "err", err)
 			continue
 		}
 
@@ -975,13 +1000,4 @@ func (s *Server) check(r *checker.RequestMetadata, lg *slog.Logger) (policy.Chec
 		},
 		Rules: &checker.List{},
 	}, nil
-}
-
-func (s *Server) checkHTTPRequest(r *http.Request, lg *slog.Logger) (policy.CheckResult, *policy.Bot, error) {
-	meta, err := checker.MetadataFromRequest(r)
-	if err != nil {
-		return policy.CheckResult{}, nil, err
-	}
-
-	return s.check(meta, lg)
 }
