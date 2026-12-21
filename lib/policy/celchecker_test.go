@@ -6,6 +6,7 @@ import (
 
 	"github.com/TecharoHQ/anubis/internal/dns"
 	"github.com/TecharoHQ/anubis/lib/config"
+	checkerpkg "github.com/TecharoHQ/anubis/lib/policy/checker"
 	"github.com/TecharoHQ/anubis/lib/store/memory"
 	"github.com/neilotoole/slogt/v2"
 )
@@ -35,7 +36,12 @@ func TestCELChecker_MapIterationWrappers(t *testing.T) {
 	}
 	req.Header.Set("Accept", "application/json")
 
-	got, err := checker.Check(req)
+	meta, err := checkerpkg.MetadataFromRequest(req)
+	if err != nil {
+		t.Fatalf("creating metadata from request failed: %v", err)
+	}
+
+	got, err := checker.Check(meta)
 	if err != nil {
 		t.Fatalf("checking expression failed: %v", err)
 	}
@@ -105,7 +111,12 @@ func TestCELChecker_PathWithForwardedUri(t *testing.T) {
 				req.Header.Set("X-Forwarded-Uri", tt.xForwardedUri)
 			}
 
-			got, err := checker.Check(req)
+			meta, err := checkerpkg.MetadataFromRequest(req)
+			if err != nil {
+				t.Fatalf("creating metadata from request failed: %v", err)
+			}
+
+			got, err := checker.Check(meta)
 			if err != nil {
 				t.Fatalf("Check() error: %v", err)
 			}
@@ -126,7 +137,11 @@ func TestCELOriginalURIPathExcludesQuery(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := cc.Check(r); err != nil || !got {
+		meta, err := checkerpkg.MetadataFromRequest(r)
+		if err != nil {
+			t.Fatalf("creating metadata from request failed: %v", err)
+		}
+		if got, err := cc.Check(meta); err != nil || !got {
 			t.Errorf("%s path match=%v err=%v", key, got, err)
 		}
 	}
@@ -139,7 +154,11 @@ func TestCELMalformedOriginalURI(t *testing.T) {
 	}
 	r, _ := http.NewRequest("GET", "http://example.com/api/check", nil)
 	r.Header.Set("X-Original-Uri", "%invalid")
-	if got, err := cc.Check(r); got || err == nil {
+	meta, err := checkerpkg.MetadataFromRequest(r)
+	if err != nil {
+		t.Fatalf("creating metadata from request failed: %v", err)
+	}
+	if got, err := cc.Check(meta); got || err == nil {
 		t.Fatalf("malformed original URI match=%v err=%v", got, err)
 	}
 }

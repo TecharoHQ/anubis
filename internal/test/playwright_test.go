@@ -227,8 +227,12 @@ func TestPlaywrightBrowser(t *testing.T) {
 	startPlaywright(t)
 
 	pw := setupPlaywright(t)
-	anubisURL := spawnAnubis(t)
+	anubisConnection := spawnAnubis(t)
 
+	playwrightRunBrowserTest(t, pw, anubisConnection.URL)
+}
+
+func playwrightRunBrowserTest(t *testing.T, pw *playwright.Playwright, anubisURL string) {
 	browsers := []playwright.BrowserType{pw.Chromium, pw.Firefox, pw.WebKit}
 
 	for _, typ := range browsers {
@@ -308,7 +312,7 @@ func TestPlaywrightWithBasePrefix(t *testing.T) {
 
 	pw := setupPlaywright(t)
 	basePrefix := "/myapp"
-	anubisURL := spawnAnubisWithOptions(t, basePrefix)
+	anubisConnection := spawnAnubisWithOptions(t, anubisTestOptions{basePrefix: basePrefix})
 
 	// Reset BasePrefix after test
 	t.Cleanup(func() {
@@ -344,7 +348,7 @@ func TestPlaywrightWithBasePrefix(t *testing.T) {
 			defer page.Close()
 
 			// Test accessing the base URL with prefix
-			_, err = page.Goto(anubisURL+basePrefix, playwright.PageGotoOptions{
+			_, err = page.Goto(anubisConnection.URL+basePrefix, playwright.PageGotoOptions{
 				Timeout: pwTimeout(testCases[0], time.Now().Add(5*time.Second)),
 			})
 			if err != nil {
@@ -590,10 +594,21 @@ func setupPlaywright(t *testing.T) *playwright.Playwright {
 	return pw
 }
 
-func spawnAnubis(t *testing.T) string {
-	return spawnAnubisWithOptions(t, "")
+func spawnAnubis(t *testing.T) anubisConnectionInfo {
+	return spawnAnubisWithOptions(t, anubisTestOptions{})
 }
 
-func spawnAnubisWithOptions(t *testing.T, basePrefix string) string {
-	return spawnAnubisWithCSP(t, basePrefix, "")
+type anubisTestOptions struct {
+	basePrefix string
+	csp        string
+	enableSPOE bool
+}
+
+type anubisConnectionInfo struct {
+	URL      string
+	spoePort uint16
+}
+
+func spawnAnubisWithOptions(t *testing.T, options anubisTestOptions) anubisConnectionInfo {
+	return spawnAnubisWithCSP(t, options)
 }

@@ -16,12 +16,14 @@ const useWebCrypto = (): boolean => {
 
 const calculateSHA256: (input: string) => Promise<Uint8Array> = useWebCrypto()
   ? async (input: string) =>
-    new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(input)))
+      new Uint8Array(
+        await crypto.subtle.digest("SHA-256", encoder.encode(input)),
+      )
   : async (input: string) => {
-    const hash = new Sha256();
-    hash.update(input);
-    return await hash.digest();
-  };
+      const hash = new Sha256();
+      hash.update(input);
+      return await hash.digest();
+    };
 
 const toHexString = (arr: Uint8Array): string =>
   Array.from(arr)

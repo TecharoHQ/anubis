@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TecharoHQ/anubis/lib/policy/checker"
+
 	"github.com/TecharoHQ/anubis"
 	"github.com/TecharoHQ/anubis/data"
 	"github.com/TecharoHQ/anubis/internal"
@@ -504,7 +506,12 @@ func TestCheckDefaultDifficultyMatchesPolicy(t *testing.T) {
 
 			req.Header.Add("X-Real-IP", "127.0.0.1")
 
-			cr, bot, err := s.check(req, s.logger)
+			meta, err := checker.MetadataFromRequest(req)
+			if err != nil {
+				t.Fatalf("creating metadata from request failed: %v", err)
+			}
+
+			cr, bot, err := s.check(meta, s.logger)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -848,7 +855,13 @@ func TestDownstreamAnubisHeadersAreAuthoritative(t *testing.T) {
 					req.Header.Set("Connection", "keep-alive, x-anubis-rule, X-Anubis-Status")
 				}
 
-				cr, _, err := srv.check(req, srv.logger)
+				meta, err := checker.MetadataFromRequest(req)
+				if err != nil {
+					// Always fail
+					t.Fatalf("MetadataFromRequest failed, err=%v", err)
+				}
+
+				cr, _, err := srv.check(meta, srv.logger)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -897,7 +910,12 @@ func TestCloudflareWorkersRule(t *testing.T) {
 				req.Header.Add("X-Real-IP", "127.0.0.1")
 				req.Header.Add("Cf-Worker", "true")
 
-				cr, _, err := s.check(req, s.logger)
+				meta, err := checker.MetadataFromRequest(req)
+				if err != nil {
+					t.Fatalf("creating metadata from request failed: %v", err)
+				}
+
+				cr, _, err := s.check(meta, s.logger)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -915,7 +933,12 @@ func TestCloudflareWorkersRule(t *testing.T) {
 
 				req.Header.Add("X-Real-IP", "127.0.0.1")
 
-				cr, _, err := s.check(req, s.logger)
+				meta, err := checker.MetadataFromRequest(req)
+				if err != nil {
+					t.Fatalf("creating metadata from request failed: %v", err)
+				}
+
+				cr, _, err := s.check(meta, s.logger)
 				if err != nil {
 					t.Fatal(err)
 				}

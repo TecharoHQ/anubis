@@ -34,6 +34,7 @@ import (
 	"github.com/TecharoHQ/anubis/lib/metrics"
 	botPolicy "github.com/TecharoHQ/anubis/lib/policy"
 	"github.com/TecharoHQ/anubis/web"
+	"github.com/dropmorepackets/haproxy-go/spop"
 	"github.com/facebookgo/flagenv"
 	"github.com/google/uuid"
 	_ "github.com/joho/godotenv/autoload"
@@ -92,6 +93,9 @@ var (
 	jwtRestrictionHeader = flag.String("jwt-restriction-header", "X-Real-IP", "If set, the JWT is only valid if the current value of this header matched the value when the JWT was created")
 
 	preserveRefererQueryParam = flag.Bool("preserve-referer-query-param", false, "if true, appends the original external Referer host as utm_source/utm_medium query parameters to the post-challenge redirect URL, for analytics tools that rely on document.referrer or UTM tags instead of the HTTP Referer header. Well-known search engines are tagged as <engine> / organic. See https://github.com/TecharoHQ/anubis/issues/1596")
+
+	spoeBind        = flag.String("spoe-bind", "", "if set, start haproxy SPOE server and bind to specified address")
+	spoeBindNetwork = flag.String("spoe-bind-network", "tcp", "network family to bind SPOE to, e.g. unix, tcp")
 )
 
 func keyFromHex(value string) (ed25519.PrivateKey, error) {
@@ -528,6 +532,10 @@ func run(ctx context.Context) {
 		log.Fatalf("can't construct libanubis.Server: %v", err)
 	}
 
+	if *spoeBind != "" {
+		go spoeServer(s, *socketMode, wg.Done)
+	}
+
 	var h http.Handler
 	h = s
 	h = internal.CustomRealIPHeader(*customRealIPHeader, h)
@@ -577,6 +585,24 @@ func run(ctx context.Context) {
 		log.Fatal(err)
 	}
 	wg.Wait()
+}
+
+func spoeServer(server *libanubis.Server, socketMode string, done func()) {
+	defer done()
+
+	spoe := &libanubis.SpoeOptions{Server: server}
+
+	listener, spoeUrl, err := internal.SetupListener(*spoeBindNetwork, *spoeBind, socketMode)
+	if err != nil {
+		log.Fatal(err)
+	}
+	slog.Debug("listening for spop data", "url", spoeUrl)
+
+	agent := spop.Agent{
+		Handler: spop.HandlerFunc(spoe.SpoeHandler),
+	}
+
+	agent.Serve(listener)
 }
 
 func extractEmbedFS(fsys embed.FS, root string, destDir string) error {

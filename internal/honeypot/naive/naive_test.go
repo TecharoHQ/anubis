@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/TecharoHQ/anubis/lib/config"
+	"github.com/TecharoHQ/anubis/lib/policy/checker"
 	"github.com/TecharoHQ/anubis/lib/store/memory"
 )
 
@@ -27,7 +28,11 @@ func TestInvalidClientIP(t *testing.T) {
 			if w.Code != http.StatusTeapot {
 				t.Errorf("status=%d", w.Code)
 			}
-			if match, err := i.CheckNetwork().Check(r); err != nil || match {
+			meta, err := checker.MetadataFromRequest(r)
+			if err != nil {
+				t.Fatalf("failed metadata conversion, err=%v", err)
+			}
+			if match, err := i.CheckNetwork().Check(meta); err != nil || match {
 				t.Fatalf("match=%v err=%v", match, err)
 			}
 		})
