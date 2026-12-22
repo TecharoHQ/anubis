@@ -16,14 +16,14 @@ type openGraphFileConfig struct {
 	Override     map[string]string `json:"override,omitempty" yaml:"override,omitempty"`
 	TimeToLive   string            `json:"ttl" yaml:"ttl"`
 	Enabled      bool              `json:"enabled" yaml:"enabled"`
-	ConsiderHost bool              `json:"considerHost" yaml:"enabled"`
+	ConsiderHost bool              `json:"considerHost" yaml:"considerHost"`
 }
 
 type OpenGraph struct {
 	Override     map[string]string `json:"override,omitempty" yaml:"override,omitempty"`
 	TimeToLive   time.Duration     `json:"ttl" yaml:"ttl"`
 	Enabled      bool              `json:"enabled" yaml:"enabled"`
-	ConsiderHost bool              `json:"considerHost" yaml:"enabled"`
+	ConsiderHost bool              `json:"considerHost" yaml:"considerHost"`
 }
 
 func (og *openGraphFileConfig) Valid() error {
