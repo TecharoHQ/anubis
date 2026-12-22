@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- iplist2rule writes to stdout if output filename is absent ([#1836](https://github.com/TecharoHQ/anubis/pull/1836))
+
 <!-- This changes the project to: -->
 
 ## v1.29.1: Y'mhitra Rhul: Echo 1
