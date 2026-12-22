@@ -1,15 +1,16 @@
 package internal
 
 import (
-	"encoding/json"
 	"testing"
+
+	"github.com/goccy/go-yaml"
 )
 
-func TestListOr_UnmarshalJSON(t *testing.T) {
+func TestListOr_UnmarshalYAML(t *testing.T) {
 	t.Run("single value should be unmarshaled as single item", func(t *testing.T) {
 		var lo ListOr[string]
 
-		err := json.Unmarshal([]byte(`"hello"`), &lo)
+		err := yaml.Unmarshal([]byte(`"hello"`), &lo)
 		if err != nil {
 			t.Fatalf("Failed to unmarshal single string: %v", err)
 		}
@@ -26,7 +27,7 @@ func TestListOr_UnmarshalJSON(t *testing.T) {
 	t.Run("array should be unmarshaled as multiple items", func(t *testing.T) {
 		var lo ListOr[string]
 
-		err := json.Unmarshal([]byte(`["hello", "world"]`), &lo)
+		err := yaml.Unmarshal([]byte(`["hello", "world"]`), &lo)
 		if err != nil {
 			t.Fatalf("Failed to unmarshal array: %v", err)
 		}
@@ -46,7 +47,7 @@ func TestListOr_UnmarshalJSON(t *testing.T) {
 	t.Run("single number should be unmarshaled as single item", func(t *testing.T) {
 		var lo ListOr[int]
 
-		err := json.Unmarshal([]byte(`42`), &lo)
+		err := yaml.Unmarshal([]byte(`42`), &lo)
 		if err != nil {
 			t.Fatalf("Failed to unmarshal single number: %v", err)
 		}
@@ -63,7 +64,7 @@ func TestListOr_UnmarshalJSON(t *testing.T) {
 	t.Run("array of numbers should be unmarshaled as multiple items", func(t *testing.T) {
 		var lo ListOr[int]
 
-		err := json.Unmarshal([]byte(`[1, 2, 3]`), &lo)
+		err := yaml.Unmarshal([]byte(`[1, 2, 3]`), &lo)
 		if err != nil {
 			t.Fatalf("Failed to unmarshal number array: %v", err)
 		}
