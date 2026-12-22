@@ -1,4 +1,5 @@
 import fast from "./fast";
+import sha256 from "./sha256";
 import wasm from "./wasm";
 
 export default {
@@ -7,5 +8,5 @@ export default {
   // These names must match the ones lib/challenge/wasm registers server side.
   argon2id: wasm,
   hashx: wasm,
-  sha256: wasm,
+  sha256: sha256,
 } as Record<string, any>;
