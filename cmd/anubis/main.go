@@ -486,6 +486,10 @@ func run(ctx context.Context) {
 		lg.WarnContext(ctx, "USE_SIMPLIFIED_EXPLANATION is deprecated and has no effect, the simplified explanation is always used")
 	}
 
+	if *cookiePartitioned && !*cookieSecure {
+		lg.WarnContext(ctx, "COOKIE_PARTITIONED is ignored because COOKIE_SECURE is false, browsers reject partitioned cookies that are not secure")
+	}
+
 	// If OpenGraph configuration values are not set in the config file, use the
 	// values from flags / envvars.
 	if !policy.OpenGraph.Enabled {
