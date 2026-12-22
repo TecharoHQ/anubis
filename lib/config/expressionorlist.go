@@ -99,23 +99,24 @@ func (eol *ExpressionOrList) MarshalJSON() ([]byte, error) {
 	return json.Marshal(val)
 }
 
-func (eol *ExpressionOrList) UnmarshalJSON(data []byte) error {
-	switch string(data[0]) {
-	case `"`: // string
-		return json.Unmarshal(data, &eol.Expression)
-	case "{": // object
+func (eol *ExpressionOrList) UnmarshalYAML(unmarshal func(any) error) error {
+	err := unmarshal(&eol.Expression)
+	if err != nil {
+		// type RawExpressionOrList struct {
+		// 	All []string `json:"all,omitempty" yaml:"all,omitempty"`
+		// 	Any []string `json:"any,omitempty" yaml:"any,omitempty"`
+		// }
 		type RawExpressionOrList ExpressionOrList
 		var val RawExpressionOrList
-		if err := json.Unmarshal(data, &val); err != nil {
+		err := unmarshal(&val)
+		if err != nil {
 			return err
 		}
 		eol.All = val.All
 		eol.Any = val.Any
-
-		return nil
 	}
 
-	return ErrExpressionOrListMustBeStringOrObject
+	return nil
 }
 
 func (eol *ExpressionOrList) Valid() error {
