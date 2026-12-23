@@ -125,6 +125,7 @@ databento
 DATADIR
 datapkg
 dayjob
+DBASNLITEMMDB
 dco
 DDOS
 ddwrt
@@ -339,6 +340,7 @@ limsa
 Linting
 linuxbrew
 listor
+LITEMMDB
 LLU
 loadbalancer
 Lockdown

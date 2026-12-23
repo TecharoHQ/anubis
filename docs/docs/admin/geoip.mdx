@@ -67,6 +67,30 @@ geoip:
     endpoint: https://geoip-mirror.internal.example.com
 ```
 
+### Using IP2Location LITE databases
+
+Anubis also works directly with [IP2Location LITE](https://download.ip2location.com/lite/) `.mmdb` databases (`DB1` for country lookups and `ASN` for ASN lookups), which use the `GeoLite2-Country` and `GeoLite2-ASN` schemas and are updated on the 1st and 15th of each month.
+
+You can download them directly from [download.ip2location.com/lite](https://download.ip2location.com/lite/) and point `asn.path` and `country.path` at the extracted `.mmdb` files, or enable automatic updates using a free download token from [ip2location.com](https://www.ip2location.com/register?id=lite):
+
+```yaml
+geoip:
+  asn:
+    path: /var/lib/anubis/IP2LOCATION-LITE-ASN.MMDB
+  country:
+    path: /var/lib/anubis/IP2LOCATION-LITE-DB1.MMDB
+  auto_update:
+    provider: ip2location
+    license_key_env: IP2LOCATION_DOWNLOAD_TOKEN
+    interval: 24h
+```
+
+When `provider: ip2location` is set, `asn.edition_id` defaults to `DBASNLITEMMDB` and `country.edition_id` defaults to `DB1LITEMMDB` (both can be overridden with another IP2Location MMDB file code such as `DB11LITEMMDB`).
+
+IP2Location LITE databases are licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) and require the following attribution:
+
+> This site or product includes IP2Location LITE data available from https://www.ip2location.com.
+
 ## `asn` and `geoip` filtering
 
 When companies link their backbone infrastructure to the Internet, they do so via a [BGP Autonomous System](<https://en.wikipedia.org/wiki/Autonomous_system_(Internet)>), denoted by a number (the Autonomous System Number or ASN). Every IP address on the Internet is owned by an ASN with a 1:1 lookup that does not change very frequently.

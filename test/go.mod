@@ -1,6 +1,6 @@
 module github.com/TecharoHQ/anubis/test
 
-go 1.27.3
+go 1.27.5
 
 replace github.com/TecharoHQ/anubis => ..
 
