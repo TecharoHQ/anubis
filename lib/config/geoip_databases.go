@@ -20,11 +20,14 @@ var (
 	ErrGeoIPInvalidInterval     = errors.New("config.GeoIPAutoUpdate: invalid interval")
 	ErrGeoIPIntervalTooShort    = errors.New("config.GeoIPAutoUpdate: interval is too short")
 	ErrGeoIPInvalidEndpoint     = errors.New("config.GeoIPAutoUpdate: invalid endpoint")
+	ErrGeoIPInvalidProvider     = errors.New("config.GeoIPAutoUpdate: invalid provider")
 )
 
 const (
-	DefaultGeoIPASNEditionID     = "GeoLite2-ASN"
-	DefaultGeoIPCountryEditionID = "GeoLite2-Country"
+	DefaultGeoIPASNEditionID             = "GeoLite2-ASN"
+	DefaultGeoIPCountryEditionID         = "GeoLite2-Country"
+	DefaultIP2LocationASNEditionID       = "DBASNLITEMMDB"
+	DefaultIP2LocationCountryEditionID   = "DB1LITEMMDB"
 	DefaultGeoIPUpdateInterval   = 24 * time.Hour
 	MinimumGeoIPUpdateInterval   = time.Hour
 	DefaultGeoIPCountryField     = CountryFieldCountry
@@ -94,14 +97,22 @@ func (g *GeoIPDatabases) Valid() error {
 	return nil
 }
 
-// ASNEditionID returns the MaxMind edition ID for the ASN database.
+// ASNEditionID returns the edition ID or download code for the ASN database.
 func (g *GeoIPDatabases) ASNEditionID() string {
-	return g.ASN.editionID(DefaultGeoIPASNEditionID)
+	def := DefaultGeoIPASNEditionID
+	if g.AutoUpdate != nil && g.AutoUpdate.GetProvider() == GeoIPUpdateProviderIP2Location {
+		def = DefaultIP2LocationASNEditionID
+	}
+	return g.ASN.editionID(def)
 }
 
-// CountryEditionID returns the MaxMind edition ID for the country database.
+// CountryEditionID returns the edition ID or download code for the country database.
 func (g *GeoIPDatabases) CountryEditionID() string {
-	return g.Country.editionID(DefaultGeoIPCountryEditionID)
+	def := DefaultGeoIPCountryEditionID
+	if g.AutoUpdate != nil && g.AutoUpdate.GetProvider() == GeoIPUpdateProviderIP2Location {
+		def = DefaultIP2LocationCountryEditionID
+	}
+	return g.Country.editionID(def)
 }
 
 // GeoIPDatabase is a single MaxMind database on disk.
@@ -152,18 +163,50 @@ func (g *GeoIPDatabase) editionID(def string) string {
 	return *g.EditionID
 }
 
-// GeoIPAutoUpdate configures automatic database updates from MaxMind.
+// GeoIPUpdateProvider selects the service used for automatic GeoIP database updates.
+type GeoIPUpdateProvider string
+
+const (
+	GeoIPUpdateProviderMaxMind     GeoIPUpdateProvider = "maxmind"
+	GeoIPUpdateProviderIP2Location GeoIPUpdateProvider = "ip2location"
+)
+
+func (p GeoIPUpdateProvider) Valid() error {
+	switch p {
+	case GeoIPUpdateProviderMaxMind, GeoIPUpdateProviderIP2Location:
+		return nil
+	default:
+		return fmt.Errorf("%w: %q, must be one of %q or %q", ErrGeoIPInvalidProvider, string(p), GeoIPUpdateProviderMaxMind, GeoIPUpdateProviderIP2Location)
+	}
+}
+
+// GeoIPAutoUpdate configures automatic database updates from MaxMind or IP2Location.
 type GeoIPAutoUpdate struct {
-	AccountID     int     `json:"account_id" yaml:"account_id"`
-	LicenseKeyEnv string  `json:"license_key_env" yaml:"license_key_env"`
-	Interval      *string `json:"interval,omitempty" yaml:"interval,omitempty"`
-	Endpoint      *string `json:"endpoint,omitempty" yaml:"endpoint,omitempty"`
+	Provider      *GeoIPUpdateProvider `json:"provider,omitempty" yaml:"provider,omitempty"`
+	AccountID     int                  `json:"account_id,omitempty" yaml:"account_id,omitempty"`
+	LicenseKeyEnv string               `json:"license_key_env" yaml:"license_key_env"`
+	Interval      *string              `json:"interval,omitempty" yaml:"interval,omitempty"`
+	Endpoint      *string              `json:"endpoint,omitempty" yaml:"endpoint,omitempty"`
+}
+
+// GetProvider returns the configured update provider or the default (maxmind).
+func (g *GeoIPAutoUpdate) GetProvider() GeoIPUpdateProvider {
+	if g == nil || g.Provider == nil || *g.Provider == "" {
+		return GeoIPUpdateProviderMaxMind
+	}
+
+	return *g.Provider
 }
 
 func (g *GeoIPAutoUpdate) Valid() error {
 	var errs []error
 
-	if g.AccountID <= 0 {
+	provider := g.GetProvider()
+	if err := provider.Valid(); err != nil {
+		errs = append(errs, err)
+	}
+
+	if provider == GeoIPUpdateProviderMaxMind && g.AccountID <= 0 {
 		errs = append(errs, ErrGeoIPNoAccountID)
 	}
 
