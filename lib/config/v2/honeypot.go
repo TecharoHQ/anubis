@@ -22,7 +22,12 @@ var honeypotSchema = &hcl.BodySchema{
 	},
 }
 
-var honeypotImplementations = []string{"naive"}
+const (
+	honeypotNaive                     = "naive"
+	diagUnknownHoneypotImplementation = "Unknown honeypot implementation"
+)
+
+var honeypotImplementations = []string{honeypotNaive}
 
 func decodeHoneypot(ctx *hcl.EvalContext, block *hcl.Block) (Honeypot, hcl.Diagnostics) {
 	result := Honeypot{}
@@ -40,8 +45,8 @@ func decodeHoneypot(ctx *hcl.EvalContext, block *hcl.Block) (Honeypot, hcl.Diagn
 		if !slices.Contains(honeypotImplementations, result.Implementation) {
 			diags = append(diags, &hcl.Diagnostic{
 				Severity: hcl.DiagError,
-				Summary:  "Unknown honeypot implementation",
-				Detail:   fmt.Sprintf("Honeypot implementation %s is unknown to me, try %s", result.Implementation, honeypotImplementations[0]),
+				Summary:  diagUnknownHoneypotImplementation,
+				Detail:   fmt.Sprintf("Honeypot implementation %s is unknown to me, try %s", result.Implementation, honeypotNaive),
 			})
 		}
 	}

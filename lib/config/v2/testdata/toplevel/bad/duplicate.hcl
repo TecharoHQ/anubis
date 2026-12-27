@@ -11,3 +11,8 @@ status_codes {
   deny      = 200
   honeypot  = 200
 }
+
+honeypot {
+  enabled        = true
+  implementation = "naive"
+}

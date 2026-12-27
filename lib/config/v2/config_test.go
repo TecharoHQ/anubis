@@ -4,7 +4,6 @@ import (
 	"embed"
 	"io/fs"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/hcl/v2"
@@ -31,28 +30,26 @@ func TestLoad(t *testing.T) {
 		{"embed simple", ConfigFiles, "testdata/toplevel/good/simple.hcl", nil},
 		{"os simple json", nil, "testdata/toplevel/good/simple.json", nil},
 		{"embed simple json", ConfigFiles, "testdata/toplevel/good/simple.json", nil},
-		{"no such file", nil, "testdata/toplevel/does-not-exist.hcl", []string{"Failed to read file"}},
-		{"duplicate fields", nil, "testdata/toplevel/bad/duplicate.hcl", []string{"Duplicate status_codes block"}},
+		{"no such file", nil, "testdata/toplevel/does-not-exist.hcl", []string{diagReadFile}},
+		{"duplicate blocks", nil, "testdata/toplevel/bad/duplicate.hcl", []string{diagDuplicateBlock}},
 		{"no version", nil, "testdata/toplevel/bad/no-version.hcl", []string{"Missing required argument"}},
-		{"invalid version", nil, "testdata/toplevel/bad/invalid-version.hcl", []string{"Invalid configuration version"}},
-		{"reject yaml", nil, "testdata/toplevel/bad/invalid.yaml", []string{"Unsupported configuration file format"}},
-		{"only the version", nil, "testdata/toplevel/bad/just-version.hcl", []string{"Missing"}},
-		{"honeypot/bad implementation", nil, "testdata/toplevel/bad/honeypot-bad-implementation.hcl", []string{"Unknown honeypot implementation"}},
+		{"invalid version", nil, "testdata/toplevel/bad/invalid-version.hcl", []string{diagInvalidVersion}},
+		{"reject yaml", nil, "testdata/toplevel/bad/invalid.yaml", []string{diagUnsupportedFormat}},
+		{"only the version", nil, "testdata/toplevel/bad/just-version.hcl", []string{diagMissingBlock, diagMissingBlock}},
+		{"honeypot/bad implementation", nil, "testdata/toplevel/bad/honeypot-bad-implementation.hcl", []string{diagUnknownHoneypotImplementation}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			result := loadWithFS(tt.fsys, tt.fname)
 
-			if len(tt.wantSummaries) > 0 && len(result.Diagnostics) == 0 {
-				t.Fatalf("want %d diagnostics, got %d: %v",
-					len(tt.wantSummaries), len(result.Diagnostics), result.Diagnostics)
-			}
-
-			for _, want := range tt.wantSummaries {
-				if !slices.ContainsFunc(result.Diagnostics, func(d *hcl.Diagnostic) bool {
-					return strings.Contains(d.Summary, want)
-				}) {
-					t.Errorf("missing diagnostic containing %q: %v", want, result.Diagnostics)
+			var got []string
+			for _, d := range result.Diagnostics {
+				if d.Severity != hcl.DiagError {
+					t.Errorf("unexpected diagnostic severity: %v", d)
 				}
+				got = append(got, d.Summary)
+			}
+			if !slices.Equal(got, tt.wantSummaries) {
+				t.Errorf("got summaries %q, want %q: %v", got, tt.wantSummaries, result.Diagnostics)
 			}
 		})
 	}

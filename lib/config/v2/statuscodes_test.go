@@ -25,8 +25,8 @@ func TestValidateStatusCodes(t *testing.T) {
 				t.Errorf("validateStatusCodes(%d): %v", tt.statusCode, d)
 			}
 
-			if d != nil {
-				t.Logf("%v", d)
+			if d != nil && d.Summary != diagInvalidStatusCode {
+				t.Errorf("unexpected diagnostic summary %q", d.Summary)
 			}
 		})
 	}

@@ -17,6 +17,12 @@ import (
 
 const (
 	InternalParsingError = "Internal parsing error"
+
+	diagInvalidVersion    = "Invalid configuration version"
+	diagUnsupportedFormat = "Unsupported configuration file format"
+	diagReadFile          = "Failed to read file"
+	diagMissingBlock      = "Missing required block"
+	diagDuplicateBlock    = "Duplicate block"
 )
 
 type Toplevel struct {
@@ -56,7 +62,7 @@ func (s *snapshotDecoder) decodeToplevel(ctx *hcl.EvalContext, body hcl.Body) hc
 		if !d.HasErrors() && s.config.Version != 2 {
 			diags = append(diags, &hcl.Diagnostic{
 				Severity: hcl.DiagError,
-				Summary:  "Invalid configuration version",
+				Summary:  diagInvalidVersion,
 				Detail:   "Configuration version must be set to 2.",
 				Subject:  attr.Range.Ptr(),
 			})
@@ -98,8 +104,8 @@ func (s *snapshotDecoder) seenRequired() hcl.Diagnostics {
 		if _, ok := s.seen[name]; !ok {
 			diags = append(diags, &hcl.Diagnostic{
 				Severity: hcl.DiagError,
-				Summary:  fmt.Sprintf("Missing %s block", name),
-				Detail:   fmt.Sprintf("None of your configuration files have defined a %s block.", name),
+				Summary:  diagMissingBlock,
+				Detail:   fmt.Sprintf("A %q block is required.", name),
 			})
 		}
 	}
@@ -121,8 +127,8 @@ func (seen singletons) accept(block *hcl.Block, diags *hcl.Diagnostics) bool {
 	if first, ok := seen[typ]; ok {
 		*diags = append(*diags, &hcl.Diagnostic{
 			Severity: hcl.DiagError,
-			Summary:  fmt.Sprintf("Duplicate %s block", typ),
-			Detail:   fmt.Sprintf("Only one %s block is allowed. The first was defined at %s", typ, first),
+			Summary:  diagDuplicateBlock,
+			Detail:   fmt.Sprintf("Only one %q block is allowed. The first was defined at %s.", typ, first),
 			Subject:  block.DefRange.Ptr(),
 		})
 		return false
@@ -161,7 +167,7 @@ func loadWithFS(fsys fs.FS, fname string) Result {
 		default:
 			diags = append(diags, &hcl.Diagnostic{
 				Severity: hcl.DiagError,
-				Summary:  "Unsupported configuration file format",
+				Summary:  diagUnsupportedFormat,
 				Detail:   fmt.Sprintf("Expected a .hcl or .json file, got %q", path),
 			})
 			return
@@ -172,7 +178,7 @@ func loadWithFS(fsys fs.FS, fname string) Result {
 		if err != nil {
 			diags = append(diags, &hcl.Diagnostic{
 				Severity: hcl.DiagError,
-				Summary:  "Failed to read file",
+				Summary:  diagReadFile,
 				Detail:   err.Error(),
 			})
 			return

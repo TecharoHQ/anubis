@@ -13,9 +13,7 @@ func InRange[T cmp.Ordered](x, min, max T) bool {
 	return min <= x && x <= max
 }
 
-const (
-	InvalidHTTPStatusCode = "Invalid HTTP status code"
-)
+const diagInvalidStatusCode = "Invalid HTTP status code"
 
 type StatusCodes struct {
 	Challenge int `json:"challenge" jsonschema:"title=Challenge pages,description=The HTTP status code returned for challenge pages.,example=200,default=200,minimum=200,maximum=599"`
@@ -55,7 +53,7 @@ func validateStatusCode(v int, subject *hcl.Range) *hcl.Diagnostic {
 
 	return &hcl.Diagnostic{
 		Severity: hcl.DiagError,
-		Summary:  InvalidHTTPStatusCode,
+		Summary:  diagInvalidStatusCode,
 		Detail:   detail,
 		Subject:  subject,
 	}
