@@ -7,12 +7,14 @@ import (
 	"github.com/TecharoHQ/anubis/lib/store"
 	"github.com/TecharoHQ/anubis/lib/store/bbolt"
 	"github.com/TecharoHQ/anubis/lib/store/memory"
+	"github.com/TecharoHQ/anubis/lib/store/s3api"
 	"github.com/hashicorp/hcl/v2"
 	"github.com/invopop/jsonschema"
 )
 
 // Store selects exactly one backend.
 type Store struct {
+	S3API  *S3APIStore  `json:"s3api,omitempty" jsonschema:"title=S3,description=Use an S3-compatible bucket with AWS SDK credentials."`
 	Bbolt  *BboltStore  `json:"bbolt,omitempty" jsonschema:"title=bbolt,description=Persist entries in a local bbolt database."`
 	Memory *MemoryStore `json:"memory,omitempty" jsonschema:"title=Memory,description=Keep up to 10000 entries in process memory."`
 }
@@ -38,12 +40,20 @@ func (s Store) Backend() string {
 		}
 		name = "bbolt"
 	}
+	if s.S3API != nil {
+		if name != "" {
+			return ""
+		}
+		name = "s3api"
+	}
 	return name
 }
 
 // Build opens the configured store for the lifetime of ctx.
 func (s Store) Build(ctx context.Context) (store.Interface, error) {
 	switch s.Backend() {
+	case "s3api":
+		return s3api.New(ctx, s3api.Config{BucketName: s.S3API.BucketName, PathStyle: s.S3API.PathStyle})
 	case "bbolt":
 		return bbolt.New(ctx, bbolt.Config{Path: s.Bbolt.Path})
 	case "memory":
@@ -55,6 +65,14 @@ func (s Store) Build(ctx context.Context) (store.Interface, error) {
 
 func decodeStore(ctx *hcl.EvalContext, block *hcl.Block) (*Store, hcl.Diagnostics) {
 	switch block.Labels[0] {
+	case "s3api":
+		content, diags := block.Body.Content(s3StoreSchema)
+		cfg := new(S3APIStore)
+		decodeStoreString(ctx, content.Attributes["bucket_name"], &cfg.BucketName, &diags)
+		if attr := content.Attributes["path_style"]; attr != nil {
+			diags = append(diags, decodeExpression(ctx, attr, &cfg.PathStyle)...)
+		}
+		return &Store{S3API: cfg}, diags
 	case "bbolt":
 		content, diags := block.Body.Content(bboltStoreSchema)
 		cfg := new(BboltStore)
@@ -66,7 +84,7 @@ func decodeStore(ctx *hcl.EvalContext, block *hcl.Block) (*Store, hcl.Diagnostic
 	default:
 		return nil, hcl.Diagnostics{&hcl.Diagnostic{
 			Severity: hcl.DiagError, Summary: "Unknown storage backend",
-			Detail: "Choose memory or bbolt.", Subject: block.LabelRanges[0].Ptr(),
+			Detail: "Choose memory, bbolt or s3api.", Subject: block.LabelRanges[0].Ptr(),
 		}}
 	}
 }
@@ -92,3 +110,10 @@ func decodeStoreString(ctx *hcl.EvalContext, attr *hcl.Attribute, dst *string, d
 		})
 	}
 }
+
+type S3APIStore struct {
+	BucketName string `json:"bucket_name" jsonschema:"title=Bucket name,description=Bucket for Anubis state.,minLength=1,example=anubis-state,required"`
+	PathStyle  bool   `json:"path_style,omitempty" jsonschema:"title=Path style,description=Put the bucket name in the request path.,default=false"`
+}
+
+var s3StoreSchema = &hcl.BodySchema{Attributes: []hcl.AttributeSchema{{Name: "bucket_name", Required: true}, {Name: "path_style"}}}

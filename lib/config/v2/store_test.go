@@ -104,6 +104,9 @@ func TestStoreSchema(t *testing.T) {
 	if slices.Contains(top.Required, "store") || top.Properties["store"] == nil || len(st.Required) != 0 || st.MinProperties != 1 || st.MaxProperties != 1 || st.Properties["memory"] == nil {
 		t.Fatalf("unexpected store schema: %+v", st)
 	}
+	if st.Properties["s3api"] == nil || !slices.Equal(schema.Defs["S3APIStore"].Required, []string{"bucket_name"}) {
+		t.Error("missing S3 schema")
+	}
 	if st.Properties["bbolt"] == nil || !slices.Equal(schema.Defs["BboltStore"].Required, []string{"path"}) {
 		t.Error("missing bbolt schema")
 	}
@@ -127,4 +130,20 @@ func TestBboltStore(t *testing.T) {
 	checkStoreErrors(t, "test.json", `"store":{"bbolt":{"path":""}},`, storeDiag{1, "path"})
 	checkStoreErrors(t, "test.json", `"store":{"memory":{},
  "bbolt":{"path":"out"}},`, storeDiag{2, "test.json:1,"})
+}
+
+func TestS3Store(t *testing.T) {
+	s := loadStore(t, "test.json", `"store":{"s3api":{"bucket_name":"state","path_style":true}},`)
+	if s.Backend() != "s3api" || !s.S3API.PathStyle || s.S3API.BucketName != "state" {
+		t.Fatal("incorrect S3 settings")
+	}
+	s = loadStore(t, "test.hcl", `store "s3api" { bucket_name = "state" }`)
+	if s.S3API.PathStyle {
+		t.Fatal("expected path style disabled")
+	}
+	checkStoreErrors(t, "test.hcl", `store "s3api" {
+ bucket_name = ""
+ path_style = []
+}`, storeDiag{2, "bucket_name"}, storeDiag{3, "Unsuitable value type"})
+	checkStoreErrors(t, "test.json", `"store":{"s3api":{}},`, storeDiag{1, "bucket_name"})
 }
