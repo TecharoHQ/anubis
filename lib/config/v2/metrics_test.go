@@ -11,7 +11,7 @@ import (
 	"github.com/hashicorp/hcl/v2"
 )
 
-func loadMetrics(filename, src string) Result {
+func loadOptionalBlock(filename, src string) Result {
 	if strings.HasSuffix(filename, ".json") {
 		src = "{" + src + `"version":2,"honeypot":{"enabled":true,"implementation":"naive"},"status_codes":{}}`
 	} else {
@@ -52,7 +52,7 @@ func TestMetrics(t *testing.T) {
  },`, Metrics{Bind: ":9090", Network: "tcp", BasicAuth: &MetricsBasicAuth{Username: "test", Password: "example"}, TLS: &MetricsTLS{Certificate: "../testdata/tls/selfsigned.crt", Key: "../testdata/tls/selfsigned.key", CA: "../testdata/tls/minica.pem"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			r := loadMetrics(tt.file, tt.src)
+			r := loadOptionalBlock(tt.file, tt.src)
 			if len(r.Diagnostics) != 0 || !reflect.DeepEqual(r.Config.Metrics, &tt.want) {
 				t.Fatalf("got %+v with %v, want %+v", r.Config.Metrics, r.Diagnostics, tt.want)
 			}
@@ -134,7 +134,7 @@ func TestMetricsDiagnostics(t *testing.T) {
  }`, []diagnostic{{3, "Unsuitable value type"}, {4, "key"}, {5, "Cannot read"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			ds := loadMetrics(tt.file, tt.src).Diagnostics
+			ds := loadOptionalBlock(tt.file, tt.src).Diagnostics
 			if len(ds) != len(tt.want) {
 				t.Fatalf("got %d diagnostics, want %d: %v", len(ds), len(tt.want), ds)
 			}
