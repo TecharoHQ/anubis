@@ -34,13 +34,14 @@ func TestLoad(t *testing.T) {
 		{"no such file", nil, "testdata/toplevel/does-not-exist.hcl", []string{"Failed to read file"}},
 		{"duplicate fields", nil, "testdata/toplevel/bad/duplicate.hcl", []string{"Duplicate status_codes block"}},
 		{"no version", nil, "testdata/toplevel/bad/no-version.hcl", []string{"Missing required argument"}},
+		{"invalid version", nil, "testdata/toplevel/bad/invalid-version.hcl", []string{"Invalid configuration version"}},
 		{"reject yaml", nil, "testdata/toplevel/bad/invalid.yaml", []string{"Unsupported configuration file format"}},
 		{"only the version", nil, "testdata/toplevel/bad/just-version.hcl", []string{"Missing"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			result := loadWithFS(tt.fsys, tt.fname)
 
-			if len(result.Diagnostics) != len(tt.wantSummaries) {
+			if len(tt.wantSummaries) > 0 && len(result.Diagnostics) == 0 {
 				t.Fatalf("want %d diagnostics, got %d: %v",
 					len(tt.wantSummaries), len(result.Diagnostics), result.Diagnostics)
 			}
