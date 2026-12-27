@@ -34,6 +34,7 @@ type Toplevel struct {
 	Metrics     *Metrics        `json:"metrics,omitempty" jsonschema:"title=Metrics server,description=Serve Prometheus metrics on TCP port 9090 by default."`
 	OpenGraph   *OpenGraph      `json:"opengraph,omitempty" jsonschema:"title=Open Graph,description=Configure Open Graph metadata on challenge pages. Disabled by default."`
 	StatusCodes StatusCodes     `json:"status_codes" jsonschema:"title=Status Codes,description=Status codes that Anubis returns when doing normal operation.,required"`
+	Store       *Store          `json:"store,omitempty" jsonschema:"title=Storage,description=Choose one storage backend. Defaults to memory."`
 }
 
 func (Toplevel) Schema() ([]byte, error) {
@@ -46,6 +47,7 @@ var toplevelSchema = &hcl.BodySchema{
 	},
 	Blocks: []hcl.BlockHeaderSchema{
 		{Type: "status_codes"},
+		{Type: "store", LabelNames: []string{"backend"}},
 		{Type: "geoip"},
 		{Type: "honeypot"},
 		{Type: "impressum"},
@@ -108,6 +110,10 @@ func (s *snapshotDecoder) decodeToplevel(ctx *hcl.EvalContext, body hcl.Body) hc
 			og, d := decodeOpenGraph(ctx, block)
 			diags = append(diags, d...)
 			s.config.OpenGraph = og
+		case "store":
+			st, d := decodeStore(ctx, block)
+			diags = append(diags, d...)
+			s.config.Store = st
 		case "status_codes":
 			sc, d := decodeStatusCodes(ctx, block)
 			diags = append(diags, d...)
@@ -142,7 +148,7 @@ func (s *snapshotDecoder) seenRequired() hcl.Diagnostics {
 	return diags
 }
 
-var singletonBlocks = []string{"status_codes", "honeypot", "geoip", "impressum", "logging", "metrics", "opengraph"}
+var singletonBlocks = []string{"store", "status_codes", "honeypot", "geoip", "impressum", "logging", "metrics", "opengraph"}
 var requiredBlocks = []string{"status_codes", "honeypot"}
 
 type singletons map[string]hcl.Range
@@ -230,6 +236,9 @@ func loadWithFS(fsys fs.FS, fname string) Result {
 		result.Config = decoder.config
 		if result.Config.Logging == nil {
 			result.Config.Logging = new((Logging{}).Default())
+		}
+		if result.Config.Store == nil {
+			result.Config.Store = new((Store{}).Default())
 		}
 		if result.Config.Metrics == nil {
 			result.Config.Metrics = new((Metrics{}).Default())
