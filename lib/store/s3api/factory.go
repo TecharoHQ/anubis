@@ -43,30 +43,28 @@ func (f Factory) Build(ctx context.Context, data json.RawMessage) (store.Interfa
 		return nil, fmt.Errorf("%w: %w", store.ErrBadConfig, err)
 	}
 
+	return newStore(ctx, config, f.Client)
+}
+
+// New builds an S3 store using the default AWS credential chain.
+func New(ctx context.Context, config Config) (store.Interface, error) {
+	return newStore(ctx, config, nil)
+}
+
+func newStore(ctx context.Context, config Config, client S3API) (store.Interface, error) {
 	if err := config.Valid(); err != nil {
 		return nil, fmt.Errorf("%w: %w", store.ErrBadConfig, err)
 	}
+	if client == nil {
+		cfg, err := awsConfig.LoadDefaultConfig(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("can't load AWS config from environment: %w", err)
+		}
 
-	if config.BucketName == "" {
-		return nil, fmt.Errorf("%w: %s", store.ErrBadConfig, ErrNoBucketName)
+		client = s3.NewFromConfig(cfg, func(o *s3.Options) {
+			o.UsePathStyle = config.PathStyle
+		})
 	}
-
-	// If a client was injected (e.g., tests), use it directly.
-	if f.Client != nil {
-		return &Store{
-			s3:     f.Client,
-			bucket: config.BucketName,
-		}, nil
-	}
-
-	cfg, err := awsConfig.LoadDefaultConfig(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("can't load AWS config from environment: %w", err)
-	}
-
-	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
-		o.UsePathStyle = config.PathStyle
-	})
 
 	return &Store{
 		s3:     client,

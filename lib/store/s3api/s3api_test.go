@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -135,5 +136,11 @@ func TestKeyNormalization(t *testing.T) {
 	mock.mu.RUnlock()
 	if exists {
 		t.Fatalf("normalized key still exists after Delete")
+	}
+}
+
+func TestNewMissingBucket(t *testing.T) {
+	if _, err := New(t.Context(), Config{}); !errors.Is(err, ErrNoBucketName) {
+		t.Fatalf("got %v, want missing bucket", err)
 	}
 }
