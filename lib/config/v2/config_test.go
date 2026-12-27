@@ -26,6 +26,7 @@ func TestLoad(t *testing.T) {
 		fname         string
 		wantSummaries []string
 	}{
+		{"example", nil, "example.hcl", nil},
 		{"os simple", nil, "testdata/toplevel/good/simple.hcl", nil},
 		{"embed simple", ConfigFiles, "testdata/toplevel/good/simple.hcl", nil},
 		{"os simple json", nil, "testdata/toplevel/good/simple.json", nil},
