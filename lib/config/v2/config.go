@@ -30,6 +30,7 @@ type Toplevel struct {
 
 	GeoIP       *GeoIPDatabases `json:"geoip,omitempty" jsonschema:"title=GeoIP databases,description=MaxMind databases for IP lookups. Configure at least one of asn or country."`
 	Honeypot    Honeypot        `json:"honeypot" jsonschema:"title=Honeypot configuration,description=Honeypot subsystem configuration. See https://anubis.techaro.lol/docs/admin/honeypot/overview for more information.,required"`
+	Metrics     *Metrics        `json:"metrics,omitempty" jsonschema:"title=Metrics server,description=Serve Prometheus metrics on TCP port 9090 by default."`
 	StatusCodes StatusCodes     `json:"status_codes" jsonschema:"title=Status Codes,description=Status codes that Anubis returns when doing normal operation.,required"`
 }
 
@@ -45,6 +46,7 @@ var toplevelSchema = &hcl.BodySchema{
 		{Type: "status_codes"},
 		{Type: "geoip"},
 		{Type: "honeypot"},
+		{Type: "metrics"},
 	},
 }
 
@@ -85,6 +87,8 @@ func (s *snapshotDecoder) decodeToplevel(ctx *hcl.EvalContext, body hcl.Body) hc
 			hp, d := decodeHoneypot(ctx, block)
 			diags = append(diags, d...)
 			s.config.Honeypot = hp
+		case "metrics":
+			diags = append(diags, s.config.Metrics.decode(ctx, block)...)
 		case "status_codes":
 			sc, d := decodeStatusCodes(ctx, block)
 			diags = append(diags, d...)
@@ -119,7 +123,7 @@ func (s *snapshotDecoder) seenRequired() hcl.Diagnostics {
 	return diags
 }
 
-var singletonBlocks = []string{"status_codes", "honeypot", "geoip"}
+var singletonBlocks = []string{"status_codes", "honeypot", "geoip", "metrics"}
 var requiredBlocks = []string{"status_codes", "honeypot"}
 
 type singletons map[string]hcl.Range
@@ -149,7 +153,8 @@ type Result struct {
 func loadWithFS(fsys fs.FS, fname string) Result {
 	parser := hclparse.NewParser()
 	decoder := &snapshotDecoder{
-		seen: make(singletons),
+		config: Toplevel{Metrics: new((Metrics{}).Default())},
+		seen:   make(singletons),
 	}
 	var diags hcl.Diagnostics
 
