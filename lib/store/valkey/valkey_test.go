@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/TecharoHQ/anubis/lib/store/storetest"
+	"github.com/redis/go-redis/v9/maintnotifications"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
@@ -127,5 +129,17 @@ func TestFactoryValid(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestClusterOptions(t *testing.T) {
+	for _, legacy := range []bool{true, false} {
+		opts, err := clusterOptions("rediss://user:example@localhost:6379", legacy)
+		if err != nil || opts.Username != "user" || opts.Password != "example" || opts.TLSConfig == nil || opts.MaintNotificationsConfig.Mode != maintnotifications.ModeDisabled {
+			t.Fatalf("legacy=%t: invalid cluster options: %v", legacy, err)
+		}
+	}
+	if _, err := New(t.Context(), Config{Cluster: true, URL: "redis://secret@host:bad"}); !errors.Is(err, ErrBadURL) || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("unexpected invalid URL diagnostic: %v", err)
 	}
 }

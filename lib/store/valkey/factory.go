@@ -45,7 +45,7 @@ func (c Config) Valid() error {
 	// Validate URL only if provided
 	if c.URL != "" {
 		if _, err := valkey.ParseURL(c.URL); err != nil {
-			errs = append(errs, fmt.Errorf("%w: %v", ErrBadURL, err))
+			errs = append(errs, ErrBadURL)
 		}
 	}
 
@@ -105,6 +105,7 @@ type redisClient interface {
 	Get(ctx context.Context, key string) *valkey.StringCmd
 	Set(ctx context.Context, key string, value any, expiration time.Duration) *valkey.StatusCmd
 	Del(ctx context.Context, keys ...string) *valkey.IntCmd
+	Close() error
 	Ping(ctx context.Context) *valkey.StatusCmd
 }
 
@@ -126,26 +127,47 @@ func (Factory) Build(ctx context.Context, data json.RawMessage) (store.Interface
 	if err := cfg.Valid(); err != nil {
 		return nil, err
 	}
+	return build(ctx, cfg, true)
+}
 
+// New connects to Valkey and closes the client when ctx ends.
+func New(ctx context.Context, cfg Config) (store.Interface, error) {
+	if cfg.Sentinel != nil && (cfg.Cluster || cfg.URL != "") {
+		return nil, fmt.Errorf("%w: sentinel conflicts with url and cluster", store.ErrBadConfig)
+	}
+	if !cfg.Cluster {
+		if err := cfg.Valid(); err != nil {
+			return nil, err
+		}
+	}
+	return build(ctx, cfg, false)
+}
+
+func clusterOptions(raw string, legacy bool) (*valkey.ClusterOptions, error) {
+	opts, err := valkey.ParseClusterURL(raw)
+	if err != nil && legacy {
+		// YAML also accepted standalone URL options when using a cluster seed.
+		if seed, e := valkey.ParseURL(raw); e == nil {
+			opts = &valkey.ClusterOptions{Addrs: []string{seed.Addr}, Username: seed.Username, Password: seed.Password, TLSConfig: seed.TLSConfig}
+			err = nil
+		}
+	}
+	if err != nil {
+		return nil, ErrBadURL
+	}
+	opts.MaintNotificationsConfig = &maintnotifications.Config{Mode: maintnotifications.ModeDisabled}
+	return opts, nil
+}
+
+func build(ctx context.Context, cfg Config, legacy bool) (store.Interface, error) {
 	var client redisClient
-
 	switch {
 	case cfg.Cluster:
-		opts, err := valkey.ParseURL(cfg.URL)
+		opts, err := clusterOptions(cfg.URL, legacy)
 		if err != nil {
-			return nil, fmt.Errorf("valkey.Factory: %w", err)
+			return nil, err
 		}
-
-		// Cluster mode: use the parsed Addr as the seed node.
-		clusterOpts := &valkey.ClusterOptions{
-			Addrs: []string{opts.Addr},
-			// Explicitly disable maintenance notifications
-			// This prevents the client from sending CLIENT MAINT_NOTIFICATIONS ON
-			MaintNotificationsConfig: &maintnotifications.Config{
-				Mode: maintnotifications.ModeDisabled,
-			},
-		}
-		client = valkey.NewClusterClient(clusterOpts)
+		client = valkey.NewClusterClient(opts)
 	case cfg.Sentinel != nil:
 		opts := &valkey.FailoverOptions{
 			MasterName:       cfg.Sentinel.MasterName,
@@ -160,7 +182,7 @@ func (Factory) Build(ctx context.Context, data json.RawMessage) (store.Interface
 	default:
 		opts, err := valkey.ParseURL(cfg.URL)
 		if err != nil {
-			return nil, fmt.Errorf("valkey.Factory: %w", err)
+			return nil, ErrBadURL
 		}
 
 		opts.MaintNotificationsConfig = &maintnotifications.Config{
@@ -171,8 +193,10 @@ func (Factory) Build(ctx context.Context, data json.RawMessage) (store.Interface
 
 	// Optional but nice: fail fast if the cluster/single node is unreachable.
 	if err := client.Ping(ctx).Err(); err != nil {
+		_ = client.Close()
 		return nil, fmt.Errorf("valkey.Factory: ping failed: %w", err)
 	}
 
+	context.AfterFunc(ctx, func() { _ = client.Close() })
 	return &Store{client: client}, nil
 }
