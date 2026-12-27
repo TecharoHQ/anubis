@@ -47,7 +47,8 @@ var metricsBasicAuthSchema = &hcl.BodySchema{
 	Attributes: []hcl.AttributeSchema{{Name: "username", Required: true}, {Name: "password", Required: true}},
 }
 
-func (m *Metrics) decode(ctx *hcl.EvalContext, block *hcl.Block) hcl.Diagnostics {
+func decodeMetrics(ctx *hcl.EvalContext, block *hcl.Block) (*Metrics, hcl.Diagnostics) {
+	m := (Metrics{}).Default()
 	content, diags := block.Body.Content(metricsSchema)
 	report := func(subject hcl.Range, detail string) {
 		diags = append(diags, &hcl.Diagnostic{
@@ -120,7 +121,7 @@ func (m *Metrics) decode(ctx *hcl.EvalContext, block *hcl.Block) hcl.Diagnostics
 			m.TLS.validate(child, attrs, report)
 		}
 	}
-	return diags
+	return &m, diags
 }
 
 func (mt *MetricsTLS) validate(block *hcl.Block, attrs hcl.Attributes, report func(hcl.Range, string)) {

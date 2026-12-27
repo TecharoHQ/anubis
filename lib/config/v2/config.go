@@ -95,7 +95,9 @@ func (s *snapshotDecoder) decodeToplevel(ctx *hcl.EvalContext, body hcl.Body) hc
 			diags = append(diags, d...)
 			s.config.Impressum = impressum
 		case "metrics":
-			diags = append(diags, s.config.Metrics.decode(ctx, block)...)
+			metrics, d := decodeMetrics(ctx, block)
+			diags = append(diags, d...)
+			s.config.Metrics = metrics
 		case "opengraph":
 			og, d := decodeOpenGraph(ctx, block)
 			diags = append(diags, d...)
@@ -164,8 +166,7 @@ type Result struct {
 func loadWithFS(fsys fs.FS, fname string) Result {
 	parser := hclparse.NewParser()
 	decoder := &snapshotDecoder{
-		config: Toplevel{Metrics: new((Metrics{}).Default())},
-		seen:   make(singletons),
+		seen: make(singletons),
 	}
 	var diags hcl.Diagnostics
 
@@ -221,6 +222,9 @@ func loadWithFS(fsys fs.FS, fname string) Result {
 	result := Result{Files: parser.Files(), Diagnostics: diags}
 	if !diags.HasErrors() {
 		result.Config = decoder.config
+		if result.Config.Metrics == nil {
+			result.Config.Metrics = new((Metrics{}).Default())
+		}
 	}
 
 	return result
