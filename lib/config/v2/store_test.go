@@ -3,6 +3,9 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -101,4 +104,27 @@ func TestStoreSchema(t *testing.T) {
 	if slices.Contains(top.Required, "store") || top.Properties["store"] == nil || len(st.Required) != 0 || st.MinProperties != 1 || st.MaxProperties != 1 || st.Properties["memory"] == nil {
 		t.Fatalf("unexpected store schema: %+v", st)
 	}
+	if st.Properties["bbolt"] == nil || !slices.Equal(schema.Defs["BboltStore"].Required, []string{"path"}) {
+		t.Error("missing bbolt schema")
+	}
+}
+
+func TestBboltStore(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "store.db")
+	s := loadStore(t, "test.hcl", fmt.Sprintf(`store "bbolt" { path = %q }`, path))
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unexpected file before Build: %v", err)
+	}
+	backend, err := s.Build(t.Context())
+	if err != nil || !backend.IsPersistent() {
+		t.Fatalf("build bbolt: %v", err)
+	}
+	s.Memory = &MemoryStore{}
+	if _, err := s.Build(t.Context()); !errors.Is(err, store.ErrBadConfig) {
+		t.Fatalf("ambiguous union: %v", err)
+	}
+	checkStoreErrors(t, "test.hcl", `store "bbolt" {}`, storeDiag{1, "Missing required argument"})
+	checkStoreErrors(t, "test.json", `"store":{"bbolt":{"path":""}},`, storeDiag{1, "path"})
+	checkStoreErrors(t, "test.json", `"store":{"memory":{},
+ "bbolt":{"path":"out"}},`, storeDiag{2, "test.json:1,"})
 }

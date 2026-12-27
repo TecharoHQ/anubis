@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/TecharoHQ/anubis/lib/store"
+	"github.com/TecharoHQ/anubis/lib/store/bbolt"
 	"github.com/TecharoHQ/anubis/lib/store/memory"
 	"github.com/hashicorp/hcl/v2"
 	"github.com/invopop/jsonschema"
@@ -12,6 +13,7 @@ import (
 
 // Store selects exactly one backend.
 type Store struct {
+	Bbolt  *BboltStore  `json:"bbolt,omitempty" jsonschema:"title=bbolt,description=Persist entries in a local bbolt database."`
 	Memory *MemoryStore `json:"memory,omitempty" jsonschema:"title=Memory,description=Keep up to 10000 entries in process memory."`
 }
 
@@ -30,12 +32,20 @@ func (s Store) Backend() string {
 	if s.Memory != nil {
 		name = "memory"
 	}
+	if s.Bbolt != nil {
+		if name != "" {
+			return ""
+		}
+		name = "bbolt"
+	}
 	return name
 }
 
 // Build opens the configured store for the lifetime of ctx.
 func (s Store) Build(ctx context.Context) (store.Interface, error) {
 	switch s.Backend() {
+	case "bbolt":
+		return bbolt.New(ctx, bbolt.Config{Path: s.Bbolt.Path})
 	case "memory":
 		return memory.New(ctx), nil
 	default:
@@ -45,13 +55,40 @@ func (s Store) Build(ctx context.Context) (store.Interface, error) {
 
 func decodeStore(ctx *hcl.EvalContext, block *hcl.Block) (*Store, hcl.Diagnostics) {
 	switch block.Labels[0] {
+	case "bbolt":
+		content, diags := block.Body.Content(bboltStoreSchema)
+		cfg := new(BboltStore)
+		decodeStoreString(ctx, content.Attributes["path"], &cfg.Path, &diags)
+		return &Store{Bbolt: cfg}, diags
 	case "memory":
 		_, diags := block.Body.Content(&hcl.BodySchema{})
 		return new((Store{}).Default()), diags
 	default:
 		return nil, hcl.Diagnostics{&hcl.Diagnostic{
 			Severity: hcl.DiagError, Summary: "Unknown storage backend",
-			Detail: "Choose memory.", Subject: block.LabelRanges[0].Ptr(),
+			Detail: "Choose memory or bbolt.", Subject: block.LabelRanges[0].Ptr(),
 		}}
+	}
+}
+
+type BboltStore struct {
+	Path string `json:"path" jsonschema:"title=Database path,description=Path to the bbolt database file.,minLength=1,example=/var/lib/anubis/store.db,required"`
+}
+
+var bboltStoreSchema = &hcl.BodySchema{Attributes: []hcl.AttributeSchema{{Name: "path", Required: true}}}
+
+func decodeStoreString(ctx *hcl.EvalContext, attr *hcl.Attribute, dst *string, diags *hcl.Diagnostics) {
+	if attr == nil {
+		return
+	}
+	d := decodeExpression(ctx, attr, dst)
+	*diags = append(*diags, d...)
+	if !d.HasErrors() && *dst == "" {
+		*diags = append(*diags, &hcl.Diagnostic{
+			Severity: hcl.DiagError,
+			Summary:  "Invalid store argument",
+			Detail:   fmt.Sprintf("Set %s to a nonempty string.", attr.Name),
+			Subject:  attr.Range.Ptr(),
+		})
 	}
 }
