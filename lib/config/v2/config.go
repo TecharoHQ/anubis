@@ -28,8 +28,9 @@ const (
 type Toplevel struct {
 	Version int `json:"version" jsonschema:"title=Configuration version,description=Configuration file version. Must be set to 2 for HCL configuration.,enum=2,required"`
 
-	Honeypot    Honeypot    `json:"honeypot" jsonschema:"title=Honeypot configuration,description=Honeypot subsystem configuration. See https://anubis.techaro.lol/docs/admin/honeypot/overview for more information.,required"`
-	StatusCodes StatusCodes `json:"status_codes" jsonschema:"title=Status Codes,description=Status codes that Anubis returns when doing normal operation.,required"`
+	GeoIP       *GeoIPDatabases `json:"geoip,omitempty" jsonschema:"title=GeoIP databases,description=MaxMind databases for IP lookups. Configure at least one of asn or country."`
+	Honeypot    Honeypot        `json:"honeypot" jsonschema:"title=Honeypot configuration,description=Honeypot subsystem configuration. See https://anubis.techaro.lol/docs/admin/honeypot/overview for more information.,required"`
+	StatusCodes StatusCodes     `json:"status_codes" jsonschema:"title=Status Codes,description=Status codes that Anubis returns when doing normal operation.,required"`
 }
 
 func (Toplevel) Schema() ([]byte, error) {
@@ -42,6 +43,7 @@ var toplevelSchema = &hcl.BodySchema{
 	},
 	Blocks: []hcl.BlockHeaderSchema{
 		{Type: "status_codes"},
+		{Type: "geoip"},
 		{Type: "honeypot"},
 	},
 }
@@ -70,11 +72,15 @@ func (s *snapshotDecoder) decodeToplevel(ctx *hcl.EvalContext, body hcl.Body) hc
 	}
 
 	for _, block := range content.Blocks {
-		if !s.seen.accept(block, &diags) {
+		if slices.Contains(singletonBlocks, block.Type) && !s.seen.accept(block, &diags) {
 			continue
 		}
 
 		switch block.Type {
+		case "geoip":
+			geoip, d := decodeGeoIP(ctx, block)
+			diags = append(diags, d...)
+			s.config.GeoIP = geoip
 		case "honeypot":
 			hp, d := decodeHoneypot(ctx, block)
 			diags = append(diags, d...)
@@ -113,17 +119,13 @@ func (s *snapshotDecoder) seenRequired() hcl.Diagnostics {
 	return diags
 }
 
-var singletonBlocks = []string{"status_codes", "honeypot"}
+var singletonBlocks = []string{"status_codes", "honeypot", "geoip"}
 var requiredBlocks = []string{"status_codes", "honeypot"}
 
 type singletons map[string]hcl.Range
 
 func (seen singletons) accept(block *hcl.Block, diags *hcl.Diagnostics) bool {
 	typ := block.Type
-	if !slices.Contains(singletonBlocks, typ) {
-		return true
-	}
-
 	if first, ok := seen[typ]; ok {
 		*diags = append(*diags, &hcl.Diagnostic{
 			Severity: hcl.DiagError,
