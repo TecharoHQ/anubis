@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "honeypot": {
+    "enabled": true,
+    "implementation": "naive",
+    "ip_log_file": "/data/anubis/honeypot_ips.txt"
+  },
+  "status_codes": {
+    "challenge": 200,
+    "deny": 200,
+    "honeypot": 200
+  }
+}

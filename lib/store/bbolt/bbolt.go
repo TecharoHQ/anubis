@@ -187,6 +187,9 @@ func (s *Store) cleanupThread(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			if err := s.bdb.Close(); err != nil {
+				slog.ErrorContext(ctx, "error closing bbolt database", "err", err)
+			}
 			return
 		case <-t.C:
 			if err := s.cleanup(ctx); err != nil {
