@@ -37,6 +37,7 @@ func TestLoad(t *testing.T) {
 		{"invalid version", nil, "testdata/toplevel/bad/invalid-version.hcl", []string{"Invalid configuration version"}},
 		{"reject yaml", nil, "testdata/toplevel/bad/invalid.yaml", []string{"Unsupported configuration file format"}},
 		{"only the version", nil, "testdata/toplevel/bad/just-version.hcl", []string{"Missing"}},
+		{"honeypot/bad implementation", nil, "testdata/toplevel/bad/honeypot-bad-implementation.hcl", []string{"Unknown honeypot implementation"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			result := loadWithFS(tt.fsys, tt.fname)

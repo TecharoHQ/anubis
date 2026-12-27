@@ -22,6 +22,7 @@ const (
 type Toplevel struct {
 	Version int `json:"version" jsonschema:"title=Configuration version,description=Configuration file version. Must be set to 2 for HCL configuration.,enum=2,required"`
 
+	Honeypot    Honeypot    `json:"honeypot" jsonschema:"title=Honeypot configuration,description=Honeypot subsystem configuration. See https://anubis.techaro.lol/docs/admin/honeypot/overview for more information.,required"`
 	StatusCodes StatusCodes `json:"status_codes" jsonschema:"title=Status Codes,description=Status codes that Anubis returns when doing normal operation.,required"`
 }
 
@@ -35,6 +36,7 @@ var toplevelSchema = &hcl.BodySchema{
 	},
 	Blocks: []hcl.BlockHeaderSchema{
 		{Type: "status_codes"},
+		{Type: "honeypot"},
 	},
 }
 
@@ -67,6 +69,10 @@ func (s *snapshotDecoder) decodeToplevel(ctx *hcl.EvalContext, body hcl.Body) hc
 		}
 
 		switch block.Type {
+		case "honeypot":
+			hp, d := decodeHoneypot(ctx, block)
+			diags = append(diags, d...)
+			s.config.Honeypot = hp
 		case "status_codes":
 			sc, d := decodeStatusCodes(ctx, block)
 			diags = append(diags, d...)
@@ -101,8 +107,8 @@ func (s *snapshotDecoder) seenRequired() hcl.Diagnostics {
 	return diags
 }
 
-var singletonBlocks = []string{"status_codes"}
-var requiredBlocks = []string{"status_codes"}
+var singletonBlocks = []string{"status_codes", "honeypot"}
+var requiredBlocks = []string{"status_codes", "honeypot"}
 
 type singletons map[string]hcl.Range
 
