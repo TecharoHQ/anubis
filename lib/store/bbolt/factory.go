@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/TecharoHQ/anubis/lib/store"
 	"go.etcd.io/bbolt"
@@ -80,23 +78,10 @@ type Config struct {
 	Path string `json:"path"`
 }
 
-// Valid validates the configuration including checking if its containing folder is writable.
+// Valid checks the path without touching the filesystem.
 func (c Config) Valid() error {
-	var errs []error
-
 	if c.Path == "" {
-		errs = append(errs, ErrMissingPath)
-	} else {
-		dir := filepath.Dir(c.Path)
-		if err := os.WriteFile(filepath.Join(dir, ".test-file"), []byte(""), 0600); err != nil {
-			errs = append(errs, ErrCantWriteToPath)
-		}
-		os.Remove(filepath.Join(dir, ".test-file")) //nolint:errcheck
+		return ErrMissingPath
 	}
-
-	if len(errs) != 0 {
-		return errors.Join(errs...)
-	}
-
 	return nil
 }

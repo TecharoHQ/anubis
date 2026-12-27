@@ -3,6 +3,8 @@ package bbolt
 import (
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -39,4 +41,24 @@ func TestFactoryValid(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestValidationDoesNotWrite(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, ".test-file")
+	if err := os.WriteFile(marker, []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"store.db", "missing/store.db"} {
+		cfg := Config{Path: filepath.Join(dir, name)}
+		if err := cfg.Valid(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "existing" {
+		t.Fatalf("marker changed: %q, %v", data, err)
+	}
+	if _, err := New(t.Context(), Config{Path: filepath.Join(dir, "missing/store.db")}); err == nil {
+		t.Fatal("opened database in missing directory")
+	}
 }
