@@ -93,6 +93,7 @@ func TestStoreSchema(t *testing.T) {
 		Defs map[string]struct {
 			Required                     []string
 			MinProperties, MaxProperties int
+			OneOf                        []json.RawMessage
 			Properties                   map[string]json.RawMessage
 		} `json:"$defs"`
 	}
@@ -103,6 +104,10 @@ func TestStoreSchema(t *testing.T) {
 	st := schema.Defs["Store"]
 	if slices.Contains(top.Required, "store") || top.Properties["store"] == nil || len(st.Required) != 0 || st.MinProperties != 1 || st.MaxProperties != 1 || st.Properties["memory"] == nil {
 		t.Fatalf("unexpected store schema: %+v", st)
+	}
+	sentinel := schema.Defs["ValkeySentinel"]
+	if st.Properties["valkey"] == nil || len(schema.Defs["ValkeyStore"].OneOf) != 2 || !slices.Equal(sentinel.Required, []string{"master_name", "addr"}) || !strings.Contains(string(sentinel.Properties["addr"]), "oneOf") {
+		t.Error("missing Valkey schema")
 	}
 	if st.Properties["s3api"] == nil || !slices.Equal(schema.Defs["S3APIStore"].Required, []string{"bucket_name"}) {
 		t.Error("missing S3 schema")

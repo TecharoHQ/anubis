@@ -8,12 +8,14 @@ import (
 	"github.com/TecharoHQ/anubis/lib/store/bbolt"
 	"github.com/TecharoHQ/anubis/lib/store/memory"
 	"github.com/TecharoHQ/anubis/lib/store/s3api"
+	"github.com/TecharoHQ/anubis/lib/store/valkey"
 	"github.com/hashicorp/hcl/v2"
 	"github.com/invopop/jsonschema"
 )
 
 // Store selects exactly one backend.
 type Store struct {
+	Valkey *ValkeyStore `json:"valkey,omitempty" jsonschema:"title=Valkey,description=Connect to Valkey using a URL or Sentinel."`
 	S3API  *S3APIStore  `json:"s3api,omitempty" jsonschema:"title=S3,description=Use an S3-compatible bucket with AWS SDK credentials."`
 	Bbolt  *BboltStore  `json:"bbolt,omitempty" jsonschema:"title=bbolt,description=Persist entries in a local bbolt database."`
 	Memory *MemoryStore `json:"memory,omitempty" jsonschema:"title=Memory,description=Keep up to 10000 entries in process memory."`
@@ -31,20 +33,22 @@ func (Store) JSONSchemaExtend(s *jsonschema.Schema) {
 // Backend returns the selected backend or an empty string for an invalid selection.
 func (s Store) Backend() string {
 	var name string
-	if s.Memory != nil {
-		name = "memory"
-	}
-	if s.Bbolt != nil {
+	for _, backend := range []struct {
+		name     string
+		selected bool
+	}{
+		{"memory", s.Memory != nil},
+		{"bbolt", s.Bbolt != nil},
+		{"s3api", s.S3API != nil},
+		{"valkey", s.Valkey != nil},
+	} {
+		if !backend.selected {
+			continue
+		}
 		if name != "" {
 			return ""
 		}
-		name = "bbolt"
-	}
-	if s.S3API != nil {
-		if name != "" {
-			return ""
-		}
-		name = "s3api"
+		name = backend.name
 	}
 	return name
 }
@@ -52,6 +56,8 @@ func (s Store) Backend() string {
 // Build opens the configured store for the lifetime of ctx.
 func (s Store) Build(ctx context.Context) (store.Interface, error) {
 	switch s.Backend() {
+	case "valkey":
+		return valkey.New(ctx, s.Valkey.config())
 	case "s3api":
 		return s3api.New(ctx, s3api.Config{BucketName: s.S3API.BucketName, PathStyle: s.S3API.PathStyle})
 	case "bbolt":
@@ -65,6 +71,8 @@ func (s Store) Build(ctx context.Context) (store.Interface, error) {
 
 func decodeStore(ctx *hcl.EvalContext, block *hcl.Block) (*Store, hcl.Diagnostics) {
 	switch block.Labels[0] {
+	case "valkey":
+		return decodeValkeyStore(ctx, block)
 	case "s3api":
 		content, diags := block.Body.Content(s3StoreSchema)
 		cfg := new(S3APIStore)
@@ -83,8 +91,10 @@ func decodeStore(ctx *hcl.EvalContext, block *hcl.Block) (*Store, hcl.Diagnostic
 		return new((Store{}).Default()), diags
 	default:
 		return nil, hcl.Diagnostics{&hcl.Diagnostic{
-			Severity: hcl.DiagError, Summary: "Unknown storage backend",
-			Detail: "Choose memory, bbolt or s3api.", Subject: block.LabelRanges[0].Ptr(),
+			Severity: hcl.DiagError,
+			Summary:  "Unknown storage backend",
+			Detail:   "Choose memory, bbolt, s3api or valkey.",
+			Subject:  block.LabelRanges[0].Ptr(),
 		}}
 	}
 }
