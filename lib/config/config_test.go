@@ -366,3 +366,35 @@ func TestBotConfigZero(t *testing.T) {
 		t.Error("config.BotConfig with challenge rules is zero value")
 	}
 }
+
+func TestStatusCodesValid(t *testing.T) {
+	for _, tt := range []struct {
+		err   error
+		name  string
+		codes StatusCodes
+	}{
+		{name: "defaults", codes: StatusCodes{Challenge: 200, Deny: 200}},
+		{name: "lower bound", codes: StatusCodes{Challenge: 100, Deny: 100}},
+		{name: "upper bound", codes: StatusCodes{Challenge: 599, Deny: 599}},
+		{name: "typical custom codes", codes: StatusCodes{Challenge: 401, Deny: 403}},
+		{name: "zero challenge", codes: StatusCodes{Challenge: 0, Deny: 403}, err: ErrStatusCodeNotValid},
+		{name: "zero deny", codes: StatusCodes{Challenge: 401, Deny: 0}, err: ErrStatusCodeNotValid},
+		{name: "challenge below range", codes: StatusCodes{Challenge: 99, Deny: 403}, err: ErrStatusCodeNotValid},
+		{name: "deny below range", codes: StatusCodes{Challenge: 401, Deny: 42}, err: ErrStatusCodeNotValid},
+		{name: "challenge above range", codes: StatusCodes{Challenge: 600, Deny: 403}, err: ErrStatusCodeNotValid},
+		{name: "deny above range", codes: StatusCodes{Challenge: 401, Deny: 1000}, err: ErrStatusCodeNotValid},
+		{name: "negative", codes: StatusCodes{Challenge: -1, Deny: -200}, err: ErrStatusCodeNotValid},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.codes.Valid()
+			if !errors.Is(err, tt.err) {
+				t.Logf("want: %v", tt.err)
+				t.Logf("got:  %v", err)
+				t.Error("got wrong validation error")
+			}
+			if tt.err == nil && err != nil {
+				t.Errorf("expected codes to be valid, got: %v", err)
+			}
+		})
+	}
+}
