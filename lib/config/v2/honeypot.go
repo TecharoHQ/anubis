@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/hashicorp/hcl/v2"
-	"github.com/hashicorp/hcl/v2/gohcl"
 )
 
 type Honeypot struct {
@@ -34,12 +33,12 @@ func decodeHoneypot(ctx *hcl.EvalContext, block *hcl.Block) (Honeypot, hcl.Diagn
 	content, diags := block.Body.Content(honeypotSchema)
 
 	if attr, ok := content.Attributes["enabled"]; ok {
-		d := gohcl.DecodeExpression(attr.Expr, ctx, &result.Enabled)
+		d := decodeExpression(ctx, attr, &result.Enabled)
 		diags = append(diags, d...)
 	}
 
 	if attr, ok := content.Attributes["implementation"]; ok {
-		d := gohcl.DecodeExpression(attr.Expr, ctx, &result.Implementation)
+		d := decodeExpression(ctx, attr, &result.Implementation)
 		diags = append(diags, d...)
 
 		if !slices.Contains(honeypotImplementations, result.Implementation) {
@@ -52,7 +51,7 @@ func decodeHoneypot(ctx *hcl.EvalContext, block *hcl.Block) (Honeypot, hcl.Diagn
 	}
 
 	if attr, ok := content.Attributes["ip_log_file"]; ok {
-		d := gohcl.DecodeExpression(attr.Expr, ctx, &result.IPLogFile)
+		d := decodeExpression(ctx, attr, &result.IPLogFile)
 		diags = append(diags, d...)
 	}
 

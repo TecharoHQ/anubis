@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/hashicorp/hcl/v2"
-	"github.com/hashicorp/hcl/v2/gohcl"
 )
 
 func InRange[T cmp.Ordered](x, min, max T) bool {
@@ -70,7 +69,7 @@ func decodeStatusCodes(ctx *hcl.EvalContext, block *hcl.Block) (StatusCodes, hcl
 		}
 
 		var v int
-		decodeDiags := gohcl.DecodeExpression(attr.Expr, ctx, &v)
+		decodeDiags := decodeExpression(ctx, attr, &v)
 		diags = append(diags, decodeDiags...)
 
 		if decodeDiags.HasErrors() || v == 0 {

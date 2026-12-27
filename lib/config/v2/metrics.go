@@ -8,7 +8,6 @@ import (
 	"strconv"
 
 	"github.com/hashicorp/hcl/v2"
-	"github.com/hashicorp/hcl/v2/gohcl"
 )
 
 type Metrics struct {
@@ -62,7 +61,7 @@ func (m *Metrics) decode(ctx *hcl.EvalContext, block *hcl.Block) hcl.Diagnostics
 		if attr == nil {
 			return false
 		}
-		d := gohcl.DecodeExpression(attr.Expr, ctx, dst)
+		d := decodeExpression(ctx, attr, dst)
 		diags = append(diags, d...)
 		return !d.HasErrors()
 	}

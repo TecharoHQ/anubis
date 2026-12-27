@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
-	"github.com/hashicorp/hcl/v2/gohcl"
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/invopop/jsonschema"
 )
@@ -60,7 +59,7 @@ func (s *snapshotDecoder) decodeToplevel(ctx *hcl.EvalContext, body hcl.Body) hc
 	content, diags := body.Content(toplevelSchema)
 
 	if attr := content.Attributes["version"]; attr != nil {
-		d := gohcl.DecodeExpression(attr.Expr, ctx, &s.config.Version)
+		d := decodeExpression(ctx, attr, &s.config.Version)
 		diags = append(diags, d...)
 
 		if !d.HasErrors() && s.config.Version != 2 {
