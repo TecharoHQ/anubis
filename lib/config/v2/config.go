@@ -29,6 +29,7 @@ type Toplevel struct {
 
 	GeoIP       *GeoIPDatabases `json:"geoip,omitempty" jsonschema:"title=GeoIP databases,description=MaxMind databases for IP lookups. Configure at least one of asn or country."`
 	Honeypot    Honeypot        `json:"honeypot" jsonschema:"title=Honeypot configuration,description=Honeypot subsystem configuration. See https://anubis.techaro.lol/docs/admin/honeypot/overview for more information.,required"`
+	Impressum   *Impressum      `json:"impressum,omitempty" jsonschema:"title=Impressum,description=Display a legal notice and footer. Disabled by default."`
 	Metrics     *Metrics        `json:"metrics,omitempty" jsonschema:"title=Metrics server,description=Serve Prometheus metrics on TCP port 9090 by default."`
 	OpenGraph   *OpenGraph      `json:"opengraph,omitempty" jsonschema:"title=Open Graph,description=Configure Open Graph metadata on challenge pages. Disabled by default."`
 	StatusCodes StatusCodes     `json:"status_codes" jsonschema:"title=Status Codes,description=Status codes that Anubis returns when doing normal operation.,required"`
@@ -46,6 +47,7 @@ var toplevelSchema = &hcl.BodySchema{
 		{Type: "status_codes"},
 		{Type: "geoip"},
 		{Type: "honeypot"},
+		{Type: "impressum"},
 		{Type: "metrics"},
 		{Type: "opengraph"},
 	},
@@ -88,6 +90,10 @@ func (s *snapshotDecoder) decodeToplevel(ctx *hcl.EvalContext, body hcl.Body) hc
 			hp, d := decodeHoneypot(ctx, block)
 			diags = append(diags, d...)
 			s.config.Honeypot = hp
+		case "impressum":
+			impressum, d := decodeImpressum(ctx, block)
+			diags = append(diags, d...)
+			s.config.Impressum = impressum
 		case "metrics":
 			diags = append(diags, s.config.Metrics.decode(ctx, block)...)
 		case "opengraph":
@@ -128,7 +134,7 @@ func (s *snapshotDecoder) seenRequired() hcl.Diagnostics {
 	return diags
 }
 
-var singletonBlocks = []string{"status_codes", "honeypot", "geoip", "metrics", "opengraph"}
+var singletonBlocks = []string{"status_codes", "honeypot", "geoip", "impressum", "metrics", "opengraph"}
 var requiredBlocks = []string{"status_codes", "honeypot"}
 
 type singletons map[string]hcl.Range
