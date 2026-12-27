@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/hcl/v2"
-	"github.com/hashicorp/hcl/v2/gohcl"
 )
 
 const (
@@ -28,6 +27,16 @@ const (
 	// CountryFieldRegisteredCountry is the country the IP address is registered to.
 	CountryFieldRegisteredCountry CountryField = "registered_country"
 )
+
+func (cf *CountryField) UnmarshalText(text []byte) error {
+	switch v := CountryField(text); v {
+	case CountryFieldCountry, CountryFieldRegisteredCountry:
+		*cf = v
+		return nil
+	default:
+		return fmt.Errorf("choose %q or %q, got %q", CountryFieldCountry, CountryFieldRegisteredCountry, v)
+	}
+}
 
 // GeoIPDatabases configures the MaxMind databases used for asns and geoip
 // rules and ASN logging.
@@ -73,10 +82,10 @@ func (g *GeoIPDatabase) editionID(def string) string {
 
 // GeoIPAutoUpdate configures automatic database updates from MaxMind.
 type GeoIPAutoUpdate struct {
-	AccountID     int     `json:"account_id" jsonschema:"title=MaxMind account ID,description=The numeric account ID used to download databases.,minimum=1,required"`
-	LicenseKeyEnv string  `json:"license_key_env" jsonschema:"title=License key environment variable,description=Name of the environment variable containing the MaxMind license key.,minLength=1,example=MAXMIND_LICENSE_KEY,required"`
-	Interval      *string `json:"interval,omitempty" jsonschema:"title=Update interval,description=Time between updates as a Go duration of at least one hour.,default=24h,example=72h"`
-	Endpoint      *string `json:"endpoint,omitempty" jsonschema:"title=Update endpoint,description=Absolute HTTP or HTTPS URL for database downloads.,format=uri,example=https://updates.maxmind.com"`
+	AccountID     int       `json:"account_id" jsonschema:"title=MaxMind account ID,description=The numeric account ID used to download databases.,minimum=1,required"`
+	LicenseKeyEnv string    `json:"license_key_env" jsonschema:"title=License key environment variable,description=Name of the environment variable containing the MaxMind license key.,minLength=1,example=MAXMIND_LICENSE_KEY,required"`
+	Interval      *Duration `json:"interval,omitempty" jsonschema:"title=Update interval,description=Time between updates as a Go duration of at least one hour.,default=24h,example=72h"`
+	Endpoint      *string   `json:"endpoint,omitempty" jsonschema:"title=Update endpoint,description=Absolute HTTP or HTTPS URL for database downloads.,format=uri,example=https://updates.maxmind.com"`
 }
 
 // GetInterval returns the parsed update interval or the default.
@@ -85,9 +94,7 @@ func (g *GeoIPAutoUpdate) GetInterval() time.Duration {
 		return DefaultGeoIPUpdateInterval
 	}
 
-	// The decoder validates the interval before returning the configuration.
-	d, _ := time.ParseDuration(*g.Interval)
-	return d
+	return time.Duration(*g.Interval)
 }
 
 // LicenseKey reads the license key from the configured environment variable.
@@ -135,17 +142,13 @@ func decodeGeoIP(ctx *hcl.EvalContext, block *hcl.Block) (*GeoIPDatabases, hcl.D
 			fields := decodeGeoIPFields(ctx, child, geoIPDatabaseSchema, &diags)
 			fields.decode("path", &db.Path)
 			fields.decode("edition_id", &db.EditionID)
-			fields.decode("country_field", &db.CountryField)
+			db.CountryField = decodeOptional[CountryField](ctx, fields.attrs["country_field"], &diags)
 			if db.Path == "" {
 				fields.report("path", "Database must define path.")
 			}
 			if db.EditionID != nil && *db.EditionID == "" {
 				fields.report("edition_id", "Database edition_id must not be empty.")
 			}
-			if cf := db.CountryField; cf != nil && *cf != CountryFieldCountry && *cf != CountryFieldRegisteredCountry {
-				fields.report("country_field", fmt.Sprintf("Invalid country_field %q. Choose %q or %q.", *cf, CountryFieldCountry, CountryFieldRegisteredCountry))
-			}
-
 			if child.Type == "asn" {
 				if db.CountryField != nil {
 					fields.report("country_field", "The country_field attribute can only be set on the country database.")
@@ -159,7 +162,7 @@ func decodeGeoIP(ctx *hcl.EvalContext, block *hcl.Block) (*GeoIPDatabases, hcl.D
 			fields := decodeGeoIPFields(ctx, child, geoIPAutoUpdateSchema, &diags)
 			fields.decode("account_id", &update.AccountID)
 			fields.decode("license_key_env", &update.LicenseKeyEnv)
-			fields.decode("interval", &update.Interval)
+			update.Interval = decodeOptional[Duration](ctx, fields.attrs["interval"], &diags)
 			fields.decode("endpoint", &update.Endpoint)
 			fields.validateAutoUpdate(update)
 			result.AutoUpdate = update
@@ -191,7 +194,7 @@ func decodeGeoIPFields(ctx *hcl.EvalContext, block *hcl.Block, schema *hcl.BodyS
 
 func (f geoIPFields) decode(name string, dst any) {
 	if attr := f.attrs[name]; attr != nil {
-		d := gohcl.DecodeExpression(attr.Expr, f.ctx, dst)
+		d := decodeExpression(f.ctx, attr, dst)
 		*f.diags = append(*f.diags, d...)
 		if d.HasErrors() {
 			delete(f.attrs, name)
@@ -221,14 +224,8 @@ func (f geoIPFields) validateAutoUpdate(update *GeoIPAutoUpdate) {
 	case update.LicenseKey() == "":
 		f.report("license_key_env", fmt.Sprintf("Environment variable %q is not set or is empty.", update.LicenseKeyEnv))
 	}
-	if update.Interval != nil {
-		d, err := time.ParseDuration(*update.Interval)
-		switch {
-		case err != nil:
-			f.report("interval", fmt.Sprintf("Invalid interval. %s", err))
-		case d < MinimumGeoIPUpdateInterval:
-			f.report("interval", fmt.Sprintf("The interval %s is too short. The minimum is %s.", d, MinimumGeoIPUpdateInterval))
-		}
+	if d := update.GetInterval(); d < MinimumGeoIPUpdateInterval {
+		f.report("interval", fmt.Sprintf("The interval %s is too short. The minimum is %s.", d, MinimumGeoIPUpdateInterval))
 	}
 	if update.Endpoint != nil {
 		u, err := url.Parse(*update.Endpoint)

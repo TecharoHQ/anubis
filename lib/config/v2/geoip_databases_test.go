@@ -150,7 +150,7 @@ geoip {}`, []diagnostic{{3, "Duplicate block"}, {5, "Duplicate block"}}},
   }
 }`, []diagnostic{
 			{2, "Unsuitable value type"}, {4, "Unsuitable value type"},
-			{5, "must define license_key_env"}, {6, "Invalid interval"}, {7, "Invalid endpoint"},
+			{6, "Invalid interval"}, {5, "must define license_key_env"}, {7, "Invalid endpoint"},
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
