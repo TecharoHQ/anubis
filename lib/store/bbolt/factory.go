@@ -33,6 +33,11 @@ func (Factory) Build(ctx context.Context, data json.RawMessage) (store.Interface
 		return nil, fmt.Errorf("%w: %w", store.ErrBadConfig, err)
 	}
 
+	return New(ctx, config)
+}
+
+// New opens a bbolt store for the lifetime of ctx.
+func New(ctx context.Context, config Config) (store.Interface, error) {
 	if err := config.Valid(); err != nil {
 		return nil, fmt.Errorf("%w: %w", store.ErrBadConfig, err)
 	}
