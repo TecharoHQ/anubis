@@ -1,0 +1,201 @@
+package config
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/gohcl"
+	"github.com/hashicorp/hcl/v2/hclparse"
+	"github.com/invopop/jsonschema"
+)
+
+const (
+	InternalParsingError = "Internal parsing error"
+)
+
+type Toplevel struct {
+	Version int `json:"version" jsonschema:"title=Configuration version,description=Configuration file version. Must be set to 2 for HCL configuration.,enum=2,required"`
+
+	StatusCodes StatusCodes `json:"status_codes" jsonschema:"title=Status Codes,description=Status codes that Anubis returns when doing normal operation.,required"`
+}
+
+func (Toplevel) Schema() ([]byte, error) {
+	return json.Marshal(jsonschema.Reflect(new(Toplevel)))
+}
+
+var toplevelSchema = &hcl.BodySchema{
+	Attributes: []hcl.AttributeSchema{
+		{Name: "version", Required: true},
+	},
+	Blocks: []hcl.BlockHeaderSchema{
+		{Type: "status_codes"},
+	},
+}
+
+type snapshotDecoder struct {
+	config      Toplevel
+	mainDecoded bool
+	seen        singletons
+}
+
+func (s *snapshotDecoder) decodeToplevel(ctx *hcl.EvalContext, body hcl.Body) hcl.Diagnostics {
+	content, diags := body.Content(toplevelSchema)
+
+	if attr := content.Attributes["version"]; attr != nil {
+		d := gohcl.DecodeExpression(attr.Expr, ctx, &s.config.Version)
+		diags = append(diags, d...)
+
+		if !d.HasErrors() && s.config.Version != 2 {
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  "Invalid configuration version",
+				Detail:   "Configuration version must be set to 2.",
+				Subject:  attr.Range.Ptr(),
+			})
+		}
+	}
+
+	for _, block := range content.Blocks {
+		if !s.seen.accept(block, &diags) {
+			continue
+		}
+
+		switch block.Type {
+		case "status_codes":
+			sc, d := decodeStatusCodes(ctx, block)
+			diags = append(diags, d...)
+			s.config.StatusCodes = sc
+		}
+	}
+
+	return diags
+}
+
+func (s *snapshotDecoder) decode(ctx *hcl.EvalContext, body hcl.Body, main bool) hcl.Diagnostics {
+	if main {
+		s.mainDecoded = true
+	}
+
+	diags := s.decodeToplevel(ctx, body)
+	return diags
+}
+
+func (s *snapshotDecoder) seenRequired() hcl.Diagnostics {
+	var diags hcl.Diagnostics
+	for _, name := range requiredBlocks {
+		if _, ok := s.seen[name]; !ok {
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  fmt.Sprintf("Missing %s block", name),
+				Detail:   fmt.Sprintf("None of your configuration files have defined a %s block.", name),
+			})
+		}
+	}
+
+	return diags
+}
+
+var singletonBlocks = []string{"status_codes"}
+var requiredBlocks = []string{"status_codes"}
+
+type singletons map[string]hcl.Range
+
+func (seen singletons) accept(block *hcl.Block, diags *hcl.Diagnostics) bool {
+	typ := block.Type
+	if !slices.Contains(singletonBlocks, typ) {
+		return true
+	}
+
+	if first, ok := seen[typ]; ok {
+		*diags = append(*diags, &hcl.Diagnostic{
+			Severity: hcl.DiagError,
+			Summary:  fmt.Sprintf("Duplicate %s block", typ),
+			Detail:   fmt.Sprintf("Only one %s block is allowed. The first was defined at %s", typ, first),
+			Subject:  block.DefRange.Ptr(),
+		})
+		return false
+	}
+
+	seen[typ] = block.DefRange
+	return true
+}
+
+type Result struct {
+	Config      Toplevel
+	Files       map[string]*hcl.File
+	Diagnostics hcl.Diagnostics
+}
+
+func loadWithFS(fsys fs.FS, fname string) Result {
+	parser := hclparse.NewParser()
+	decoder := &snapshotDecoder{
+		seen: make(singletons),
+	}
+	var diags hcl.Diagnostics
+
+	readFile := os.ReadFile
+	if fsys != nil {
+		readFile = func(fname string) ([]byte, error) {
+			return fs.ReadFile(fsys, fname)
+		}
+	}
+
+	ctx := &hcl.EvalContext{}
+
+	loadFile := func(path string, main bool) {
+		ext := strings.ToLower(filepath.Ext(path))
+		switch ext {
+		case ".hcl", ".json":
+		default:
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  "Unsupported configuration file format",
+				Detail:   fmt.Sprintf("Expected a .hcl or .json file, got %q", path),
+			})
+			return
+		}
+
+		// Read contents once and retain the OS error
+		src, err := readFile(path)
+		if err != nil {
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  "Failed to read file",
+				Detail:   err.Error(),
+			})
+			return
+		}
+
+		parse := parser.ParseHCL
+		if ext == ".json" {
+			parse = parser.ParseJSON
+		}
+		file, d := parse(src, path)
+		diags = append(diags, d...)
+		if !d.HasErrors() {
+			diags = append(diags, decoder.decode(ctx, file.Body, main)...)
+		}
+	}
+
+	loadFile(fname, true)
+	if decoder.mainDecoded {
+		diags = append(diags, decoder.seenRequired()...)
+	}
+
+	result := Result{Files: parser.Files(), Diagnostics: diags}
+	if !diags.HasErrors() {
+		result.Config = decoder.config
+	}
+
+	return result
+}
+
+func Load(fname string) Result {
+	return loadWithFS(nil, fname)
+}
