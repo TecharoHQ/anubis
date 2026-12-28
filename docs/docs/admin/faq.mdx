@@ -11,3 +11,19 @@ bots:
 ```
 
 These policies will let users of these browsers through without having to solve expensive challenges.
+
+## Why does Anubis sometimes return a "Please update your browser" error?
+
+Anubis uses many heuristics to determine if a client is likely to be a genuine browser or not. When clients get challenge pages, one of the heuristics Anubis uses is checking for the presence of `Accept-Encoding` headers to allow [compressed responses](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Compression). Anubis serves all challenge pages gzip-compressed using gzip level 1. This ensures that clients that just blindly copy browser headers without actually semantically supporting browser features get garbage instead of a challenge page while browsers are fine.
+
+Notably, this can manifest if you have a policy configured to throw challenges against `curl` commands and pass a command like this:
+
+```sh
+curl https://example.probably-not-malware.lol
+```
+
+In order to ensure you always get the challenge page, pass `--compressed` to your `curl` command:
+
+```sh
+curl --compressed https://example.probably-not-malware.lol
+```
