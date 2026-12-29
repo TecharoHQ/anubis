@@ -27,7 +27,9 @@ export function registerExtension(ext: Promise<unknown>) {
  *
  * @param [timeoutMs=5000] - the timeout for extension functions
  */
-export async function waitForExtensions(timeoutMs: number = 5000): Promise<void> {
+export async function waitForExtensions(
+  timeoutMs: number = 5000,
+): Promise<void> {
   const pending = window.__anubisExtensions ?? [];
   if (pending.length === 0) {
     return;
@@ -39,7 +41,7 @@ export async function waitForExtensions(timeoutMs: number = 5000): Promise<void>
   // Promise.allSettled by just mapping over the pending promises the
   // hard way.
   const settled = Promise.all(
-    pending.map(p => Promise.resolve(p).catch(() => undefined))
+    pending.map((p) => Promise.resolve(p).catch(() => undefined)),
   );
 
   let timer: ReturnType<typeof setTimeout> | undefined = undefined;

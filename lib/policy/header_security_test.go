@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/TecharoHQ/anubis/lib/config"
+	"github.com/TecharoHQ/anubis/lib/policy/checker"
 )
 
 func TestHeaderRulesReadAllValues(t *testing.T) {
@@ -15,14 +16,18 @@ func TestHeaderRulesReadAllValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := c.Check(r); err != nil || !got {
+	meta, err := checker.MetadataFromRequest(r)
+	if err != nil {
+		t.Fatalf("MetadataFromRequest failed, err=%v", err)
+	}
+	if got, err := c.Check(meta); err != nil || !got {
 		t.Fatalf("regex match=%v err=%v", got, err)
 	}
 	cel, err := NewCELChecker(&config.ExpressionOrList{Expression: `"x-test" in headers && headers["x-test"] == "benign,evil"`}, newTestDNS(t), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := cel.Check(r); err != nil || !got {
+	if got, err := cel.Check(meta); err != nil || !got {
 		t.Fatalf("CEL match=%v err=%v", got, err)
 	}
 }
@@ -35,13 +40,21 @@ func TestAnchoredHeaderRulesReadEachValue(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := c.Check(r); err != nil || !got {
+		meta, err := checker.MetadataFromRequest(r)
+		if err != nil {
+			t.Fatalf("MetadataFromRequest failed, err=%v", err)
+		}
+		if got, err := c.Check(meta); err != nil || !got {
 			t.Errorf("values=%q match=%v err=%v", values, got, err)
 		}
 	}
 	r := httptest.NewRequest("GET", "http://example.com/", nil)
 	r.Header["X-Test"] = []string{"", ""}
-	if got, _ := NewHeaderExistsChecker("X-Test").Check(r); got {
+	meta, err := checker.MetadataFromRequest(r)
+	if err != nil {
+		t.Fatalf("MetadataFromRequest failed, err=%v", err)
+	}
+	if got, _ := NewHeaderExistsChecker("X-Test").Check(meta); got {
 		t.Fatal("empty values treated as present")
 	}
 }

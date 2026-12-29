@@ -86,7 +86,7 @@ func parseRemoteAddressesURL(rawURL string) error {
 	return nil
 }
 
-func (c *RemoteAddressesURLChecker) Check(r *http.Request) (bool, error) {
+func (c *RemoteAddressesURLChecker) Check(r *checker.RequestMetadata) (bool, error) {
 	host := r.Header.Get("X-Real-IP")
 	if host == "" {
 		return false, fmt.Errorf("%w: header X-Real-IP is not set", ErrMisconfiguration)

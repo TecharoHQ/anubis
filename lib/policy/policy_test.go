@@ -17,6 +17,7 @@ import (
 	"github.com/TecharoHQ/anubis/internal"
 	"github.com/TecharoHQ/anubis/lib/config"
 	"github.com/TecharoHQ/anubis/lib/geoip/geoiptest"
+	checkerpkg "github.com/TecharoHQ/anubis/lib/policy/checker"
 )
 
 func TestDefaultPolicyMustParse(t *testing.T) {
@@ -102,7 +103,12 @@ func TestPathCheckerStripsForwardedURIQuery(t *testing.T) {
 	}
 	req := httptest.NewRequest(http.MethodGet, "https://anubis.local/.within.website/x/cmd/anubis/api/check", nil)
 	req.Header.Set("X-Forwarded-Uri", "/admin?x=1")
-	matched, err := checker.Check(req)
+	meta, err := checkerpkg.MetadataFromRequest(req)
+	if err != nil {
+		// Always fail
+		t.Fatalf("MetadataFromRequest failed, err=%v", err)
+	}
+	matched, err := checker.Check(meta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +116,12 @@ func TestPathCheckerStripsForwardedURIQuery(t *testing.T) {
 		t.Fatalf("expected exact path checker to match forwarded URI when query string is appended")
 	}
 	req.Header.Set("X-Forwarded-Uri", "/admin")
-	matched, err = checker.Check(req)
+	meta2, err := checkerpkg.MetadataFromRequest(req)
+	if err != nil {
+		// Always fail
+		t.Fatalf("MetadataFromRequest failed, err=%v", err)
+	}
+	matched, err = checker.Check(meta2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +307,12 @@ geoip:
 
 				req := httptest.NewRequest(http.MethodGet, "/", nil)
 				req.Header.Set("X-Real-IP", ip)
-				ok, err := b.Rules.Check(req)
+				meta, err := checkerpkg.MetadataFromRequest(req)
+				if err != nil {
+					// Always fail
+					t.Fatalf("MetadataFromRequest failed, err=%v", err)
+				}
+				ok, err := b.Rules.Check(meta)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -305,7 +321,12 @@ geoip:
 				}
 
 				req.Header.Set("X-Real-IP", "8.8.8.8")
-				if ok, _ := b.Rules.Check(req); ok {
+				meta2, err := checkerpkg.MetadataFromRequest(req)
+				if err != nil {
+					// Always fail
+					t.Fatalf("MetadataFromRequest failed, err=%v", err)
+				}
+				if ok, _ := b.Rules.Check(meta2); ok {
 					t.Errorf("%s rule matched 8.8.8.8", b.Name)
 				}
 			}
@@ -367,17 +388,27 @@ bots:
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.Header.Set("X-Real-IP", "20.42.10.176")
+	meta, err := checkerpkg.MetadataFromRequest(req)
+	if err != nil {
+		// Always fail
+		t.Fatalf("MetadataFromRequest failed, err=%v", err)
+	}
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		ok, err := parsed.Bots[0].Rules.Check(req)
+		ok, err := parsed.Bots[0].Rules.Check(meta)
 		if err != nil {
 			t.Fatalf("Check: %v", err)
 		}
 		if ok {
 			miss := httptest.NewRequest(http.MethodGet, "/", nil)
 			miss.Header.Set("X-Real-IP", "1.1.1.1")
-			matched, err := parsed.Bots[0].Rules.Check(miss)
+			metamiss, err := checkerpkg.MetadataFromRequest(miss)
+			if err != nil {
+				// Always fail
+				t.Fatalf("MetadataFromRequest failed, err=%v", err)
+			}
+			matched, err := parsed.Bots[0].Rules.Check(metamiss)
 			if err != nil {
 				t.Fatalf("Check unrelated IP: %v", err)
 			}

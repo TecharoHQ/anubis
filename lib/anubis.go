@@ -335,7 +335,14 @@ func (s *Server) maybeReverseProxy(w http.ResponseWriter, r *http.Request, httpS
 		cookiePath = strings.TrimSuffix(anubis.BasePrefix, "/") + "/"
 	}
 
-	cr, rule, err := s.check(r, lg)
+	meta, err := checker.MetadataFromRequest(r)
+	if err != nil {
+		lg.ErrorContext(r.Context(), "metadata extraction failed", "err", err)
+		localizer := localization.GetLocalizer(r)
+		s.respondWithError(w, r, fmt.Sprintf("%s \"maybeReverseProxy\"", localizer.T("internal_server_error")), makeCode(err))
+		return
+	}
+	cr, rule, err := s.check(meta, lg)
 	if err != nil {
 		lg.ErrorContext(r.Context(), "check failed", "err", err)
 		localizer := localization.GetLocalizer(r)
@@ -369,54 +376,8 @@ func (s *Server) maybeReverseProxy(w http.ResponseWriter, r *http.Request, httpS
 		return
 	}
 
-	if err := ckie.Valid(); err != nil {
-		lg.DebugContext(r.Context(), "cookie is invalid", "err", err)
-		s.ClearCookie(w, CookieOpts{Path: cookiePath, Host: r.Host})
-		s.RenderIndex(w, r, cr, rule, httpStatusOnly)
-		return
-	}
-
-	if time.Now().After(ckie.Expires) && !ckie.Expires.IsZero() {
-		lg.DebugContext(r.Context(), "cookie expired", "path", r.URL.Path)
-		s.ClearCookie(w, CookieOpts{Path: cookiePath, Host: r.Host})
-		s.RenderIndex(w, r, cr, rule, httpStatusOnly)
-		return
-	}
-
-	token, err := jwt.ParseWithClaims(ckie.Value, jwt.MapClaims{}, s.getTokenKeyfunc(), jwt.WithExpirationRequired(), jwt.WithStrictDecoding())
-
-	if err != nil || !token.Valid {
-		lg.DebugContext(r.Context(), "invalid token", "path", r.URL.Path, "err", err)
-		s.ClearCookie(w, CookieOpts{Path: cookiePath, Host: r.Host})
-		s.RenderIndex(w, r, cr, rule, httpStatusOnly)
-		return
-	}
-
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok {
-		lg.DebugContext(r.Context(), "invalid token claims type", "path", r.URL.Path)
-		s.ClearCookie(w, CookieOpts{Path: cookiePath, Host: r.Host})
-		s.RenderIndex(w, r, cr, rule, httpStatusOnly)
-		return
-	}
-
-	policyRule, ok := claims["policyRule"].(string)
-	if !ok {
-		lg.DebugContext(r.Context(), "policyRule claim is not a string")
-		s.ClearCookie(w, CookieOpts{Path: cookiePath, Host: r.Host})
-		s.RenderIndex(w, r, cr, rule, httpStatusOnly)
-		return
-	}
-
-	if policyRule != rule.Hash() {
-		lg.DebugContext(r.Context(), "user originally passed with a different rule, issuing new challenge", "old", policyRule, "new", rule.Name)
-		s.ClearCookie(w, CookieOpts{Path: cookiePath, Host: r.Host})
-		s.RenderIndex(w, r, cr, rule, httpStatusOnly)
-		return
-	}
-
-	if s.opts.JWTRestrictionHeader != "" && claims["restriction"] != internal.SHA256sum(r.Header.Get(s.opts.JWTRestrictionHeader)) {
-		lg.DebugContext(r.Context(), "JWT restriction header is invalid")
+	valid := ValidateCookie(ckie, lg, s, rule, r.URL.Path, r.Header, r.Context())
+	if !valid {
 		s.ClearCookie(w, CookieOpts{Path: cookiePath, Host: r.Host})
 		s.RenderIndex(w, r, cr, rule, httpStatusOnly)
 		return
@@ -443,6 +404,49 @@ func (s *Server) restoreOriginalReferer(w http.ResponseWriter, r *http.Request, 
 	if referer, err := url.QueryUnescape(ckie.Value); err == nil {
 		r.Header.Set("Referer", referer)
 	}
+}
+
+func ValidateCookie(ckie *http.Cookie, lg *slog.Logger, s *Server, rule *policy.Bot, path string, header http.Header, ctx context.Context) bool {
+	if err := ckie.Valid(); err != nil {
+		lg.DebugContext(ctx, "cookie is invalid", "err", err)
+		return false
+	}
+
+	if time.Now().After(ckie.Expires) && !ckie.Expires.IsZero() {
+		lg.DebugContext(ctx, "cookie expired", "path", path)
+		return false
+	}
+
+	token, err := jwt.ParseWithClaims(ckie.Value, jwt.MapClaims{}, s.getTokenKeyfunc(), jwt.WithExpirationRequired(), jwt.WithStrictDecoding())
+
+	if err != nil || !token.Valid {
+		lg.DebugContext(ctx, "invalid token", "path", path, "err", err)
+		return false
+	}
+
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok {
+		lg.DebugContext(ctx, "invalid token claims type", "path", path)
+		return false
+	}
+
+	policyRule, ok := claims["policyRule"].(string)
+	if !ok {
+		lg.DebugContext(ctx, "policyRule claim is not a string")
+		return false
+	}
+
+	if policyRule != rule.Hash() {
+		lg.DebugContext(ctx, "user originally passed with a different rule, issuing new challenge", "old", policyRule, "new", rule.Name)
+		return false
+	}
+
+	if s.opts.JWTRestrictionHeader != "" && claims["restriction"] != internal.SHA256sum(header.Get(s.opts.JWTRestrictionHeader)) {
+		lg.DebugContext(ctx, "JWT restriction header is invalid")
+		return false
+	}
+
+	return true
 }
 
 func (s *Server) checkRules(w http.ResponseWriter, r *http.Request, cr policy.CheckResult, lg *slog.Logger, rule *policy.Bot) bool {
@@ -549,7 +553,20 @@ func (s *Server) MakeChallenge(w http.ResponseWriter, r *http.Request) {
 	r.URL.Path = redir
 
 	encoder := json.NewEncoder(w)
-	cr, rule, err := s.check(r, lg)
+
+	meta, err := checker.MetadataFromRequest(r)
+	if err != nil {
+		lg.ErrorContext(r.Context(), "metadata extraction failed", "err", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		err := encoder.Encode(struct {
+			Error string `json:"error"`
+		}{
+			Error: fmt.Sprintf("%s \"makeChallenge\"", localizer.T("internal_server_error")),
+		})
+		s.respondWithError(w, r, fmt.Sprintf("%s \"makeChallenge\"", localizer.T("internal_server_error")), makeCode(err))
+		return
+	}
+	cr, rule, err := s.check(meta, lg)
 	if err != nil {
 		lg.ErrorContext(r.Context(), "check failed", "err", err)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -653,7 +670,13 @@ func (s *Server) PassChallenge(w http.ResponseWriter, r *http.Request) {
 	// used by the path checker rule
 	r.URL = redirURL
 
-	cr, rule, err := s.check(r, lg)
+	meta, err := checker.MetadataFromRequest(r)
+	if err != nil {
+		lg.ErrorContext(r.Context(), "metadata extraction failed", "err", err)
+		s.respondWithError(w, r, fmt.Sprintf("%s \"passChallenge\"", localizer.T("internal_server_error")), makeCode(err))
+		return
+	}
+	cr, rule, err := s.check(meta, lg)
 	if err != nil {
 		lg.ErrorContext(r.Context(), "check failed", "err", err)
 		s.respondWithError(w, r, fmt.Sprintf("%s \"passChallenge\"", localizer.T("internal_server_error")), makeCode(err))
@@ -895,11 +918,11 @@ func cr(name string, rule config.Rule, weight int) policy.CheckResult {
 }
 
 // Check evaluates the list of rules, and returns the result
-func (s *Server) check(r *http.Request, lg *slog.Logger) (policy.CheckResult, *policy.Bot, error) {
-	if err := s.policy.ValidateRequestPath(r); err != nil {
+func (s *Server) check(r *checker.RequestMetadata, lg *slog.Logger) (policy.CheckResult, *policy.Bot, error) {
+	if err := s.policy.ValidateRequestPath(r.Request); err != nil {
 		return policy.CheckResult{}, nil, err
 	}
-	host := r.Header.Get("X-Real-IP")
+	host := r.Request.Header.Get("X-Real-IP")
 	if host == "" {
 		return decaymap.Zilch[policy.CheckResult](), nil, fmt.Errorf("[misconfiguration] X-Real-IP header is not set")
 	}
@@ -908,7 +931,6 @@ func (s *Server) check(r *http.Request, lg *slog.Logger) (policy.CheckResult, *p
 	if addr == nil {
 		return decaymap.Zilch[policy.CheckResult](), nil, fmt.Errorf("[misconfiguration] %q is not an IP address", host)
 	}
-
 	weight := 0
 
 	// Ranging by index keeps b from escaping to the heap on every iteration.
@@ -926,8 +948,8 @@ func (s *Server) check(r *http.Request, lg *slog.Logger) (policy.CheckResult, *p
 				bot := *b
 				return cr("bot/"+b.Name, b.Action, weight), &bot, nil
 			case config.RuleWeigh:
-				lg.DebugContext(r.Context(), "adjusting weight", "name", b.Name, "delta", b.Weight.Adjust)
-				asn, asnDesc := asnFromContext(r.Context())
+				lg.DebugContext(r.Context, "adjusting weight", "name", b.Name, "delta", b.Weight.Adjust)
+				asn, asnDesc := asnFromContext(r.Context)
 				policy.Applications.WithLabelValues("bot/"+b.Name, "WEIGH", asn, asnDesc).Add(1)
 				weight += b.Weight.Adjust
 			}
@@ -935,9 +957,9 @@ func (s *Server) check(r *http.Request, lg *slog.Logger) (policy.CheckResult, *p
 	}
 
 	for _, t := range s.policy.Thresholds {
-		result, _, err := t.Program.ContextEval(r.Context(), &policy.ThresholdRequest{Weight: weight})
+		result, _, err := t.Program.ContextEval(r.Context, &policy.ThresholdRequest{Weight: weight})
 		if err != nil {
-			lg.ErrorContext(r.Context(), "error when evaluating threshold expression", "expression", t.Expression.String(), "err", err)
+			lg.ErrorContext(r.Context, "error when evaluating threshold expression", "expression", t.Expression.String(), "err", err)
 			continue
 		}
 

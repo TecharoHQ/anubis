@@ -78,5 +78,8 @@
     "semi": true,
     "trailingComma": "all",
     "printWidth": 80
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
   }
 }

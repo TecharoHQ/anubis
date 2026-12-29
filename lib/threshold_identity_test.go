@@ -7,6 +7,7 @@ import (
 
 	"github.com/TecharoHQ/anubis/lib/config"
 	"github.com/TecharoHQ/anubis/lib/policy"
+	"github.com/TecharoHQ/anubis/lib/policy/checker"
 )
 
 func TestThresholdPolicyHashesAreDistinct(t *testing.T) {
@@ -33,7 +34,12 @@ func TestThresholdPolicyHashesAreDistinct(t *testing.T) {
 			}
 			srv.policy.Thresholds = []*policy.Threshold{threshold}
 		}
-		_, bot, err := srv.check(req, slog.Default())
+		meta, err := checker.MetadataFromRequest(req)
+		if err != nil {
+			// Always fail
+			t.Fatalf("MetadataFromRequest failed, err=%v", err)
+		}
+		_, bot, err := srv.check(meta, slog.Default())
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/TecharoHQ/anubis/lib/config"
+	checkerpkg "github.com/TecharoHQ/anubis/lib/policy/checker"
 )
 
 func TestPolicyRejectsAmbiguousPaths(t *testing.T) {
@@ -48,14 +49,19 @@ func TestRepeatedSlashesInPathRules(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if matched, err := checker.Check(r); err != nil || !matched {
+				meta, err := checkerpkg.MetadataFromRequest(r)
+				if err != nil {
+					// Always fail
+					t.Fatalf("MetadataFromRequest failed, err=%v", err)
+				}
+				if matched, err := checker.Check(meta); err != nil || !matched {
 					t.Errorf("regex match=%v err=%v", matched, err)
 				}
 				celChecker, err := NewCELChecker(&config.ExpressionOrList{Expression: `path == "/admin/secret"`}, newTestDNS(t), header != "")
 				if err != nil {
 					t.Fatal(err)
 				}
-				if matched, err := celChecker.Check(r); err != nil || !matched {
+				if matched, err := celChecker.Check(meta); err != nil || !matched {
 					t.Errorf("CEL match=%v err=%v", matched, err)
 				}
 				if r.URL.Path != pathBefore || r.URL.EscapedPath() != escapedBefore || r.RequestURI != uriBefore {

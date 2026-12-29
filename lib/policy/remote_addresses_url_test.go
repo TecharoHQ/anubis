@@ -16,6 +16,7 @@ import (
 
 	"github.com/TecharoHQ/anubis"
 	"github.com/TecharoHQ/anubis/lib/config"
+	checkerpkg "github.com/TecharoHQ/anubis/lib/policy/checker"
 	"github.com/gaissmai/bart"
 )
 
@@ -43,7 +44,12 @@ func checkIP(t *testing.T, c *RemoteAddressesURLChecker, ip string) bool {
 		t.Fatalf("can't make request: %v", err)
 	}
 	r.Header.Set("X-Real-IP", ip)
-	ok, err := c.Check(r)
+	meta, err := checkerpkg.MetadataFromRequest(r)
+	if err != nil {
+		// Always fail
+		t.Fatalf("MetadataFromRequest failed, err=%v", err)
+	}
+	ok, err := c.Check(meta)
 	if err != nil {
 		t.Fatalf("Check: %v", err)
 	}

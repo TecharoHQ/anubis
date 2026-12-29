@@ -89,8 +89,8 @@ func TestOriginUploadIsUnmodified(t *testing.T) {
 // prepareChallengeForm must not treat the request as malformed.
 func TestPrepareChallengeFormEmptyMultipartBody(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		mutate  func(*http.Request)
+		name   string
+		mutate func(*http.Request)
 	}{
 		{"empty body", func(*http.Request) {}},
 		// A chunked request (unknown length) whose body is empty must be

@@ -10,6 +10,7 @@ import (
 	"github.com/TecharoHQ/anubis/internal"
 
 	"github.com/TecharoHQ/anubis/lib/challenge"
+	"github.com/TecharoHQ/anubis/lib/policy/checker"
 	"github.com/TecharoHQ/anubis/lib/store"
 )
 
@@ -19,7 +20,12 @@ func TestChallengeCanTransferToAnotherRule(t *testing.T) {
 	req := httptest.NewRequest("GET", "/old", nil)
 	req.Header.Set("X-Real-IP", "192.0.2.1")
 	lg, req := srv.getRequestLogger(req)
-	cr, rule, err := srv.check(req, lg)
+	meta, err := checker.MetadataFromRequest(req)
+	if err != nil {
+		// Always fail
+		t.Fatalf("MetadataFromRequest failed, err=%v", err)
+	}
+	cr, rule, err := srv.check(meta, lg)
 	if err != nil {
 		t.Fatal(err)
 	}

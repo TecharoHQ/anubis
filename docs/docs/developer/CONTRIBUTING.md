@@ -8,7 +8,7 @@ Prerequisites:
 
 - Go 1.27.3 or later.
 - Node.js (any supported LTS version).
-- Rust version 1.80 or later.
+- Rust version 1.89 or later.
 - Optionally: Wasmtime
 - Optionally: binaryen version 130 (exact match).
 - esbuild, gzip, zstd, brotli, msitools

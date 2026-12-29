@@ -19,9 +19,7 @@ const wasi = new WASI({
   returnOnExit: true,
 });
 
-const wasm = await WebAssembly.compile(
-  await readFile(wasmBinName),
-);
+const wasm = await WebAssembly.compile(await readFile(wasmBinName));
 const instance = await WebAssembly.instantiate(wasm, wasi.getImportObject());
 
 exit(wasi.start(instance));

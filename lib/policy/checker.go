@@ -18,6 +18,37 @@ var (
 	ErrMisconfiguration = errors.New("[unexpected] policy: administrator misconfiguration")
 )
 
+type Checker interface {
+	Check(*checker.RequestMetadata) (bool, error)
+	Hash() string
+}
+
+type CheckerList []Checker
+
+func (cl CheckerList) Check(r *checker.RequestMetadata) (bool, error) {
+	for _, c := range cl {
+		ok, err := c.Check(r)
+		if err != nil {
+			return ok, err
+		}
+		if ok {
+			return ok, nil
+		}
+	}
+
+	return false, nil
+}
+
+func (cl CheckerList) Hash() string {
+	var sb strings.Builder
+
+	for _, c := range cl {
+		fmt.Fprintln(&sb, c.Hash())
+	}
+
+	return internal.SHA256sum(sb.String())
+}
+
 type RemoteAddrChecker struct {
 	prefixTable *bart.Lite
 	hash        string
@@ -41,7 +72,7 @@ func NewRemoteAddrChecker(cidrs []string) (checker.Impl, error) {
 	}, nil
 }
 
-func (rac *RemoteAddrChecker) Check(r *http.Request) (bool, error) {
+func (rac *RemoteAddrChecker) Check(r *checker.RequestMetadata) (bool, error) {
 	host := r.Header.Get("X-Real-IP")
 	if host == "" {
 		return false, fmt.Errorf("%w: header X-Real-IP is not set", ErrMisconfiguration)
@@ -82,7 +113,7 @@ func NewHeaderMatchesChecker(header, rexStr string) (checker.Impl, error) {
 	return &HeaderMatchesChecker{strings.TrimSpace(header), rex, internal.FastHash(header + ": " + rexStr)}, nil
 }
 
-func (hmc *HeaderMatchesChecker) Check(r *http.Request) (bool, error) {
+func (hmc *HeaderMatchesChecker) Check(r *checker.RequestMetadata) (bool, error) {
 	values := r.Header.Values(hmc.header)
 	for _, value := range values {
 		if hmc.regexp.MatchString(value) {
@@ -114,7 +145,7 @@ func NewPathChecker(rexStr string, subrequestMode bool) (checker.Impl, error) {
 	return &PathChecker{rex, internal.FastHash(rexStr), subrequestMode}, nil
 }
 
-func (pc *PathChecker) Check(r *http.Request) (bool, error) {
+func (pc *PathChecker) Check(r *checker.RequestMetadata) (bool, error) {
 	if pc.subRequestMode {
 		originalUrl := r.Header.Get("X-Original-Uri")
 		if originalUrl == "" {
@@ -130,7 +161,7 @@ func (pc *PathChecker) Check(r *http.Request) (bool, error) {
 		}
 	}
 
-	if pc.regexp.MatchString(pathForPolicy(r.URL.Path)) {
+	if pc.regexp.MatchString(pathForPolicy(r.Path)) {
 		return true, nil
 	}
 
@@ -149,7 +180,7 @@ type headerExistsChecker struct {
 	header string
 }
 
-func (hec headerExistsChecker) Check(r *http.Request) (bool, error) {
+func (hec headerExistsChecker) Check(r *checker.RequestMetadata) (bool, error) {
 	for _, value := range r.Header.Values(hec.header) {
 		if value != "" {
 			return true, nil

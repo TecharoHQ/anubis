@@ -20,6 +20,7 @@ import (
 	"github.com/TecharoHQ/anubis/lib/config"
 	"github.com/TecharoHQ/anubis/lib/geoip"
 	"github.com/TecharoHQ/anubis/lib/geoip/geoiptest"
+	"github.com/TecharoHQ/anubis/lib/policy/checker"
 	"github.com/maxmind/geoipupdate/v8/client"
 	"github.com/oschwald/maxminddb-golang/v2"
 )
@@ -130,8 +131,12 @@ func TestCheckers(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "/", nil)
 			r.Header.Set("X-Real-IP", tt.ip)
+			meta, err := checker.MetadataFromRequest(r)
+			if err != nil {
+				t.Fatalf("creating metadata from request failed: %v", err)
+			}
 
-			got, err := asnc.Check(r)
+			got, err := asnc.Check(meta)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -139,7 +144,7 @@ func TestCheckers(t *testing.T) {
 				t.Errorf("ASNChecker: want %v, got %v", tt.wantASN, got)
 			}
 
-			got, err = gipc.Check(r)
+			got, err = gipc.Check(meta)
 			if err != nil {
 				t.Fatal(err)
 			}
