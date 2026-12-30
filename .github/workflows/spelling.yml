@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
 
       - name: Spell check
-        uses: streetsidesoftware/cspell-action@6f3c77c1406bc930f944ba97e9801a22e42caf58 # v9.1.0
+        uses: streetsidesoftware/cspell-action@8b9cb07fd664a567beafb195df6be8dd0e0aa510 # v10.0.0
         with:
           config: ".vscode/cspell.json"
           incremental_files_only: true
