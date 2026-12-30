@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 <!-- This changes the project to: -->
+- Update documentation for HAProxy 3.5. The JWT verification function name changed and added a warning about a behavior change with `chroot` that affects local domain sockets, like the one used in the snippet.
 
 ## v1.29.1: Y'mhitra Rhul: Echo 1
 

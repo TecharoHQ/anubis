@@ -39,6 +39,12 @@ The important part is that `TARGET` points to your actual application and if Anu
 
 Your frontend and backend configuration of HAProxy may look like the following:
 
+:::note
+
+The behavior of the `chroot` configuration directive changed in HAProxy 3.5. This configuration snippet relies on Anubis's local domain socket being accessible to HAProxy. You may need to specify `chroot /` in the `global` configuration section if no `chroot` directive exists in your configuration when upgrading to HAProxy 3.5 or later. Consult the HAProxy release notes and documentation for details.
+
+:::
+
 import simpleHAProxy from "!!raw-loader!./haproxy/simple-haproxy.cfg";
 
 <CodeBlock language="bash">{simpleHAProxy}</CodeBlock>
@@ -95,6 +101,14 @@ import advancedAnubisPolicy from "!!raw-loader!./haproxy/advanced-config-policy.
 <CodeBlock language="yaml">{advancedAnubisPolicy}</CodeBlock>
 
 The HAProxy config file may look like this:
+
+:::note
+
+The name of the JWT verification function changed in HAProxy 3.5. The conditional directive allows the snippet to work with both versions. The `set-var-fmt` directive must go in the `global` section. The variable is not strictly necessary, but is provided for simplicity.
+
+The behavior of the `chroot` configuration directive changed in HAProxy 3.5. This configuration snippet relies on Anubis's local domain socket being accessible to HAProxy. You may need to specify `chroot /` in the `global` configuration section if no `chroot` directive exists in your configuration when upgrading to HAProxy 3.5 or later. Consult the HAProxy release notes and documentation for details.
+
+:::
 
 import advancedHAProxy from "!!raw-loader!./haproxy/advanced-haproxy.cfg";
 
