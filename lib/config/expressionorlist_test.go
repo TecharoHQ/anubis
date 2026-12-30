@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	yaml "sigs.k8s.io/yaml/goyaml.v3"
+	"github.com/goccy/go-yaml"
 )
 
 func TestExpressionOrListMarshalJSON(t *testing.T) {
@@ -125,7 +125,7 @@ func TestExpressionOrListMarshalYAML(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := yaml.Marshal(tt.input)
+			result, err := yaml.MarshalWithOptions(tt.input, yaml.Indent(4), yaml.IndentSequence(true))
 			if !errors.Is(err, tt.err) {
 				t.Errorf("wanted marshal error: %v but got: %v", tt.err, err)
 			}
@@ -141,7 +141,7 @@ func TestExpressionOrListMarshalYAML(t *testing.T) {
 	}
 }
 
-func TestExpressionOrListUnmarshalJSON(t *testing.T) {
+func TestExpressionOrListUnmarshalYAML(t *testing.T) {
 	for _, tt := range []struct {
 		err      error
 		validErr error
@@ -197,7 +197,7 @@ func TestExpressionOrListUnmarshalJSON(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var eol ExpressionOrList
 
-			if err := json.Unmarshal([]byte(tt.inp), &eol); !errors.Is(err, tt.err) {
+			if err := yaml.Unmarshal([]byte(tt.inp), &eol); !errors.Is(err, tt.err) {
 				t.Errorf("wanted unmarshal error: %v but got: %v", tt.err, err)
 			}
 

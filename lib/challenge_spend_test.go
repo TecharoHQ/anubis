@@ -2,7 +2,6 @@ package lib
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -14,13 +13,14 @@ import (
 	"github.com/TecharoHQ/anubis/internal"
 	"github.com/TecharoHQ/anubis/lib/challenge"
 	"github.com/TecharoHQ/anubis/lib/store"
+	"github.com/goccy/go-yaml"
 )
 
 type spendFailureStore struct{ store.Interface }
 
 func (s spendFailureStore) Set(ctx context.Context, key string, value []byte, expiry time.Duration) error {
 	var c challenge.Challenge
-	if json.Unmarshal(value, &c) == nil && c.Spent {
+	if yaml.Unmarshal(value, &c) == nil && c.Spent {
 		return store.ErrCantEncode
 	}
 	return s.Interface.Set(ctx, key, value, expiry)

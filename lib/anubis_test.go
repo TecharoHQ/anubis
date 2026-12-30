@@ -25,6 +25,7 @@ import (
 	"github.com/TecharoHQ/anubis/lib/geoip/geoiptest"
 	"github.com/TecharoHQ/anubis/lib/policy"
 	"github.com/TecharoHQ/anubis/lib/store"
+	"github.com/goccy/go-yaml"
 )
 
 // TLogWriter implements io.Writer by logging each line to t.Log.
@@ -790,7 +791,7 @@ func TestNonGzipClientGetsDenyStatus(t *testing.T) {
 			Level string `json:"level"`
 		}
 
-		if err := json.Unmarshal([]byte(line), &record); err != nil {
+		if err := yaml.Unmarshal([]byte(line), &record); err != nil {
 			t.Fatalf("can't parse log line %q: %v", line, err)
 		}
 

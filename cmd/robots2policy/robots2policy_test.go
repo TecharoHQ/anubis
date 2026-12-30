@@ -185,12 +185,12 @@ func TestDataFileConversion(t *testing.T) {
 				var actualData []any
 				var expectedData []any
 
-				err = json.Unmarshal(actualOutput, &actualData)
+				err = yaml.Unmarshal(actualOutput, &actualData)
 				if err != nil {
 					t.Fatalf("Failed to unmarshal actual JSON output: %v", err)
 				}
 
-				err = json.Unmarshal(expectedOutput, &expectedData)
+				err = yaml.Unmarshal(expectedOutput, &expectedData)
 				if err != nil {
 					t.Fatalf("Failed to unmarshal expected JSON output: %v", err)
 				}

@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	datapkg "github.com/TecharoHQ/anubis/data"
+	"github.com/goccy/go-yaml"
 	"github.com/goreleaser/fileglob"
-	"k8s.io/apimachinery/pkg/util/yaml"
 )
 
 //go:embed testdata/*.yaml testdata/*.json
@@ -46,7 +46,7 @@ func runTestCase(tt testCase, t *testing.T, fsys fs.FS) {
 
 	var got []data
 
-	dec := yaml.NewYAMLToJSONDecoder(fin)
+	dec := yaml.NewDecoder(fin)
 
 outer:
 	for {
@@ -143,7 +143,7 @@ func TestReadAllOfData(t *testing.T) {
 	}
 
 	var got []any
-	if err := yaml.NewYAMLToJSONDecoder(bytes.NewBuffer(buf)).Decode(&got); err != nil {
+	if err := yaml.NewDecoder(bytes.NewBuffer(buf)).Decode(&got); err != nil {
 		t.Fatal(err)
 	}
 

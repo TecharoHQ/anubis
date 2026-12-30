@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"k8s.io/apimachinery/pkg/util/yaml"
+	"github.com/goccy/go-yaml"
 )
 
 var (
@@ -266,6 +266,23 @@ type BotOrImport struct {
 	*ImportStatement `json:",inline"`
 }
 
+func (boi *BotOrImport) UnmarshalYAML(unmarshal func(interface{}) error) error {
+	var imp ImportStatement
+	err := unmarshal(&imp)
+	if err != nil || imp.Import == "" {
+		var btc BotConfig
+		err = unmarshal(&btc)
+		if err != nil {
+			return err
+		} else {
+			boi.BotConfig = &btc
+		}
+	} else {
+		boi.ImportStatement = &imp
+	}
+	return nil
+}
+
 func (boi *BotOrImport) Valid() error {
 	if boi.BotConfig != nil && boi.ImportStatement != nil {
 		return ErrCantSetBotAndImportValuesAtOnce
@@ -401,7 +418,9 @@ func Load(fin io.Reader, fname string) (*Config, error) {
 		Honeypot: new((Honeypot{}).Default()),
 	}
 
-	if err := yaml.NewYAMLToJSONDecoder(fin).Decode(&c); err != nil {
+	decoder := yaml.NewDecoder(fin)
+
+	if err := decoder.Decode(c); err != nil {
 		return nil, fmt.Errorf("can't parse policy config YAML %s: %w", fname, err)
 	}
 

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"k8s.io/apimachinery/pkg/util/yaml"
+	"github.com/goccy/go-yaml"
 )
 
 // TestBotPoliciesEmbed ensures all YAML files in the directory tree
@@ -47,7 +47,7 @@ func TestBotPoliciesEmbed(t *testing.T) {
 			defer fin.Close()
 
 			var result any
-			if err := yaml.NewYAMLToJSONDecoder(fin).Decode(&result); err != nil {
+			if err := yaml.NewDecoder(fin).Decode(&result); err != nil {
 				t.Errorf("can't parse as YAML: %v", err)
 			}
 		})
