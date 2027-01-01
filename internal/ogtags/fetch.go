@@ -92,6 +92,8 @@ func (c *OGTagCache) fetchHTMLDocumentWithCache(ctx context.Context, urlStr stri
 
 		if mediaType != "text/html" && mediaType != "application/xhtml+xml" {
 			slog.DebugContext(ctx, "og: unsupported Content-Type", "url", urlStr, "contentType", mediaType)
+			// Cache an empty result so repeated requests for the same resource do not refetch it
+			_ = c.cache.Set(ctx, cacheKey, emptyMap, c.ogTimeToLive)
 			return nil, fmt.Errorf("%w unsupported Content-Type: %s", ErrOgHandled, mediaType)
 		}
 	}
