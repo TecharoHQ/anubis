@@ -348,7 +348,7 @@ func run(ctx context.Context) {
 	wg := new(sync.WaitGroup)
 
 	var rp http.Handler
-	// when using anubis via Systemd and environment variables, then it is not possible to set targe to an empty string but only to space
+	// when using anubis via Systemd and environment variables, then it is not possible to set target to an empty string but only to space
 	if strings.TrimSpace(*target) != "" {
 		var err error
 		rp, err = makeReverseProxy(*target, *targetSNI, *targetHost, *targetInsecureSkipVerify, *targetDisableKeepAlive)
