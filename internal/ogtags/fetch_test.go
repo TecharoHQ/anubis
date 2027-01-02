@@ -4,8 +4,10 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -124,6 +126,71 @@ func TestFetchHTMLDocumentInvalidURL(t *testing.T) {
 
 	if doc != nil {
 		t.Error("expected nil document for invalid URL, got non-nil")
+	}
+}
+
+func TestGetOGTagsCachesUnsupportedContentType(t *testing.T) {
+	tests := []struct {
+		name        string
+		contentType string
+	}{
+		{
+			name:        "PDF",
+			contentType: "application/pdf",
+		},
+		{
+			name:        "JPEG",
+			contentType: "image/jpeg",
+		},
+		{
+			name:        "Content-Type with parameters",
+			contentType: "application/pdf; charset=binary",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests atomic.Int32
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				w.Header().Set("Content-Type", tt.contentType)
+				_, _ = w.Write([]byte("%PDF-1.7"))
+			}))
+			defer ts.Close()
+
+			cache := NewOGTagCache(ts.URL, config.OpenGraph{
+				Enabled:      true,
+				TimeToLive:   time.Minute,
+				ConsiderHost: false,
+			}, memory.New(t.Context()), TargetOptions{})
+
+			parsedURL, err := url.Parse(ts.URL)
+			if err != nil {
+				t.Fatalf("failed to parse test server URL: %v", err)
+			}
+
+			for i := range 2 {
+				tags, err := cache.GetOGTags(t.Context(), parsedURL, parsedURL.Host)
+				if err != nil {
+					t.Fatalf("call %d: unexpected error: %v", i+1, err)
+				}
+				if len(tags) != 0 {
+					t.Errorf("call %d: expected empty tags, got %v", i+1, tags)
+				}
+			}
+
+			if got := requests.Load(); got != 1 {
+				t.Errorf("expected backend to be requested once, got %d", got)
+			}
+
+			cacheKey := cache.generateCacheKey(ts.URL, parsedURL.Host)
+			cached := cache.checkCache(t.Context(), cacheKey)
+			if cached == nil {
+				t.Error("expected cached empty result, got cache miss")
+			} else if len(cached) != 0 {
+				t.Errorf("expected cached empty result, got %v", cached)
+			}
+		})
 	}
 }
 
