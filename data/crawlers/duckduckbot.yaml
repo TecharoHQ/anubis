@@ -1,5 +1,5 @@
 - name: duckduckbot
-  user_agent_regex: DuckDuckBot/1\.1; \(\+http\://duckduckgo\.com/duckduckbot\.html\)
+  user_agent_regex: \+https?\://duckduckgo\.com/duckduckbot
   action: ALLOW
   # https://duckduckgo.com/duckduckgo-help-pages/results/duckduckbot
   remote_addresses:

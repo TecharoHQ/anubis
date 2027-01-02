@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 
@@ -140,6 +141,74 @@ func TestImportStatement(t *testing.T) {
 
 			if len(is.Bots) == 0 {
 				t.Error("wanted bot definitions, but got none")
+			}
+		})
+	}
+}
+
+func TestDuckDuckBotUserAgentRegex(t *testing.T) {
+	t.Parallel()
+
+	is := &ImportStatement{Import: "(data)/crawlers/duckduckbot.yaml"}
+	if err := is.Valid(); err != nil {
+		t.Fatalf("can't load bundled DuckDuckBot rule: %v", err)
+	}
+
+	if len(is.Bots) != 1 {
+		t.Fatalf("wanted 1 bot in duckduckbot.yaml, got %d", len(is.Bots))
+	}
+
+	bot := is.Bots[0]
+	if bot.UserAgentRegex == nil {
+		t.Fatal("DuckDuckBot rule has no user_agent_regex")
+	}
+
+	rex, err := regexp.Compile(*bot.UserAgentRegex)
+	if err != nil {
+		t.Fatalf("can't compile DuckDuckBot user_agent_regex: %v", err)
+	}
+
+	for _, tt := range []struct {
+		name string
+		ua   string
+		want bool
+	}{
+		{
+			name: "documented",
+			ua:   "DuckDuckBot/1.1; (+http://duckduckgo.com/duckduckbot.html)",
+			want: true,
+		},
+		{
+			name: "observed version 1.0",
+			ua:   "DuckDuckBot/1.0; (+http://duckduckgo.com/duckduckbot.html)",
+			want: true,
+		},
+		{
+			name: "observed https",
+			ua:   "DuckDuckBot-Https/1.1; (+https://duckduckgo.com/duckduckbot)",
+			want: true,
+		},
+		{
+			name: "semicolon omitted",
+			ua:   "DuckDuckBot/1.1 (+http://duckduckgo.com/duckduckbot.html)",
+			want: true,
+		},
+		{
+			name: "duckassistbot",
+			ua:   "DuckAssistBot/1.0; (+https://duckduckgo.com/duckassistbot.html)",
+			want: false,
+		},
+		{
+			name: "arbitrary browser",
+			ua:   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+			want: false,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := rex.MatchString(tt.ua); got != tt.want {
+				t.Errorf("user_agent_regex matched %q = %v, wanted %v", tt.ua, got, tt.want)
 			}
 		})
 	}
