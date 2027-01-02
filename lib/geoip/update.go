@@ -33,59 +33,94 @@ const (
 	fileCheckInterval = 5 * time.Minute
 )
 
+type downloadResult struct {
+	updateAvailable bool
+	md5             string
+	reader          io.ReadCloser
+}
+
+type databaseDownloader interface {
+	download(ctx context.Context, edition, currentMD5 string) (*downloadResult, error)
+}
+
+type maxmindDownloader struct {
+	cli client.Client
+}
+
+func (d *maxmindDownloader) download(ctx context.Context, edition, currentMD5 string) (*downloadResult, error) {
+	resp, err := d.cli.Download(ctx, edition, currentMD5)
+	if err != nil {
+		return nil, err
+	}
+	return &downloadResult{
+		updateAvailable: resp.UpdateAvailable,
+		md5:             resp.MD5,
+		reader:          resp.Reader,
+	}, nil
+}
+
 type updater struct {
-	cli      client.Client
+	dl       databaseDownloader
 	interval time.Duration
 }
 
 func newUpdater(cfg *config.GeoIPAutoUpdate) (*updater, error) {
-	opts := []client.Option{
-		client.WithHTTPClient(&http.Client{
-			Timeout:   5 * time.Minute,
-			Transport: userAgentTransport{next: http.DefaultTransport},
-		}),
+	httpClient := &http.Client{
+		Timeout:   5 * time.Minute,
+		Transport: userAgentTransport{next: http.DefaultTransport},
 	}
 
-	if cfg.Endpoint != nil {
-		opts = append(opts, client.WithEndpoint(*cfg.Endpoint))
-	}
-
-	cli, err := client.New(cfg.AccountID, cfg.LicenseKey(), opts...)
-	if err != nil {
-		return nil, fmt.Errorf("geoip: can't create MaxMind update client: %w", err)
+	var dl databaseDownloader
+	switch cfg.GetProvider() {
+	case config.GeoIPUpdateProviderIP2Location:
+		dl = newIP2LocationDownloader(httpClient, cfg.LicenseKey(), cfg.Endpoint)
+	default:
+		opts := []client.Option{
+			client.WithHTTPClient(httpClient),
+		}
+		if cfg.Endpoint != nil {
+			opts = append(opts, client.WithEndpoint(*cfg.Endpoint))
+		}
+		cli, err := client.New(cfg.AccountID, cfg.LicenseKey(), opts...)
+		if err != nil {
+			return nil, fmt.Errorf("geoip: can't create MaxMind update client: %w", err)
+		}
+		dl = &maxmindDownloader{cli: cli}
 	}
 
 	return &updater{
-		cli:      cli,
+		dl:       dl,
 		interval: cfg.GetInterval(),
 	}, nil
 }
 
-// update checks MaxMind for a newer copy of src. When there is one, it saves
-// the download as a new file named after the Unix timestamp of the update,
-// verifies it, and swaps it in. It never renames over or rewrites a file that
-// is mapped. It reports whether a new database was installed.
+// update checks the configured provider for a newer copy of src. When there is
+// one, it saves the download as a new file named after the Unix timestamp of
+// the update, verifies it, and swaps it in. It never renames over or rewrites a
+// file that is mapped. It reports whether a new database was installed.
 func (u *updater) update(ctx context.Context, src *source) (bool, error) {
-	resp, err := u.cli.Download(ctx, src.edition, src.md5)
+	resp, err := u.dl.download(ctx, src.edition, src.md5)
 	if err != nil {
 		return false, fmt.Errorf("geoip: can't download %s: %w", src.edition, err)
 	}
-	defer resp.Reader.Close() //nolint:errcheck
+	if resp.reader != nil {
+		defer resp.reader.Close() //nolint:errcheck
+	}
 
-	if !resp.UpdateAvailable {
+	if !resp.updateAvailable {
 		return false, nil
 	}
 
 	fname := src.nextVersionPath(time.Now().Unix())
 
-	gotMD5, err := writeVersion(fname, resp.Reader)
+	gotMD5, err := writeVersion(fname, resp.reader)
 	if err != nil {
 		return false, fmt.Errorf("geoip: can't save %s download: %w", src.edition, err)
 	}
 
-	if gotMD5 != resp.MD5 {
+	if resp.md5 != "" && gotMD5 != resp.md5 {
 		os.Remove(fname) //nolint:errcheck
-		return false, fmt.Errorf("%w: %s: want %s, got %s", ErrChecksumMismatch, src.edition, resp.MD5, gotMD5)
+		return false, fmt.Errorf("%w: %s: want %s, got %s", ErrChecksumMismatch, src.edition, resp.md5, gotMD5)
 	}
 
 	rdr, err := src.open(fname)
@@ -187,6 +222,12 @@ func (db *DB) checkUpdate(ctx context.Context, lg *slog.Logger, up *updater, src
 		var httpErr client.HTTPError
 		if errors.As(err, &httpErr) && (httpErr.StatusCode == http.StatusUnauthorized || httpErr.StatusCode == http.StatusForbidden) {
 			lg.ErrorContext(ctx, "MaxMind rejected the account ID or license key, please check the geoip auto_update settings", "err", err, "actionable", true)
+			return
+		}
+
+		var ip2lErr ip2locationHTTPError
+		if errors.As(err, &ip2lErr) && (ip2lErr.statusCode == http.StatusUnauthorized || ip2lErr.statusCode == http.StatusForbidden) {
+			lg.ErrorContext(ctx, "IP2Location rejected the download token, please check the geoip auto_update settings", "err", err, "actionable", true)
 			return
 		}
 

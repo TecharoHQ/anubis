@@ -212,3 +212,62 @@ func TestGeoIPDatabasesLoad(t *testing.T) {
 		t.Errorf("auto_update: want nil, got %+v", c.GeoIP.AutoUpdate)
 	}
 }
+
+func TestGeoIPDatabasesIP2Location(t *testing.T) {
+	provider := GeoIPUpdateProviderIP2Location
+	invalidProvider := GeoIPUpdateProvider("unknown")
+
+	t.Run("valid without account id", func(t *testing.T) {
+		t.Setenv(testLicenseKeyEnv, "ip2l-token")
+		g := &GeoIPDatabases{
+			ASN:     &GeoIPDatabase{Path: "/tmp/asn.mmdb"},
+			Country: &GeoIPDatabase{Path: "/tmp/country.mmdb"},
+			AutoUpdate: &GeoIPAutoUpdate{
+				Provider:      &provider,
+				LicenseKeyEnv: testLicenseKeyEnv,
+			},
+		}
+		if err := g.Valid(); err != nil {
+			t.Fatalf("wanted no error, got: %v", err)
+		}
+		if got := g.ASNEditionID(); got != DefaultIP2LocationASNEditionID {
+			t.Errorf("ASNEditionID: want %q, got %q", DefaultIP2LocationASNEditionID, got)
+		}
+		if got := g.CountryEditionID(); got != DefaultIP2LocationCountryEditionID {
+			t.Errorf("CountryEditionID: want %q, got %q", DefaultIP2LocationCountryEditionID, got)
+		}
+	})
+
+	t.Run("custom edition id override", func(t *testing.T) {
+		t.Setenv(testLicenseKeyEnv, "ip2l-token")
+		custom := "DB11LITEMMDB"
+		g := &GeoIPDatabases{
+			Country: &GeoIPDatabase{Path: "/tmp/city.mmdb", EditionID: &custom},
+			AutoUpdate: &GeoIPAutoUpdate{
+				Provider:      &provider,
+				LicenseKeyEnv: testLicenseKeyEnv,
+			},
+		}
+		if err := g.Valid(); err != nil {
+			t.Fatalf("wanted no error, got: %v", err)
+		}
+		if got := g.CountryEditionID(); got != custom {
+			t.Errorf("CountryEditionID: want %q, got %q", custom, got)
+		}
+	})
+
+	t.Run("invalid provider", func(t *testing.T) {
+		t.Setenv(testLicenseKeyEnv, "ip2l-token")
+		g := &GeoIPDatabases{
+			ASN: &GeoIPDatabase{Path: "/tmp/asn.mmdb"},
+			AutoUpdate: &GeoIPAutoUpdate{
+				Provider:      &invalidProvider,
+				LicenseKeyEnv: testLicenseKeyEnv,
+			},
+		}
+		err := g.Valid()
+		if !errors.Is(err, ErrGeoIPInvalidProvider) {
+			t.Fatalf("want ErrGeoIPInvalidProvider, got: %v", err)
+		}
+	})
+}
