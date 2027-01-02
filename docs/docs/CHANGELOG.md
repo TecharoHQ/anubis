@@ -11,7 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-<!-- This changes the project to: -->
+### Fixed
+
+- Fix status code validation so out-of-range challenge and deny codes are rejected at startup.
 
 ## v1.29.1: Y'mhitra Rhul: Echo 1
 

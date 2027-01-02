@@ -290,11 +290,11 @@ type StatusCodes struct {
 func (sc StatusCodes) Valid() error {
 	var errs []error
 
-	if sc.Challenge == 0 || (sc.Challenge < 100 && sc.Challenge >= 599) {
+	if sc.Challenge < 100 || sc.Challenge > 599 {
 		errs = append(errs, fmt.Errorf("%w: challenge is %d", ErrStatusCodeNotValid, sc.Challenge))
 	}
 
-	if sc.Deny == 0 || (sc.Deny < 100 && sc.Deny >= 599) {
+	if sc.Deny < 100 || sc.Deny > 599 {
 		errs = append(errs, fmt.Errorf("%w: deny is %d", ErrStatusCodeNotValid, sc.Deny))
 	}
 
